@@ -7,6 +7,7 @@ ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/home/user \
 
 WORKDIR /app
 COPY requirements.txt .
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 RUN pip install --break-system-packages -r requirements.txt playwright==1.66.0
 RUN (id -u 1000 >/dev/null 2>&1 || useradd -m -u 1000 user) \
     && mkdir -p /home/user /app/data && chown -R 1000:1000 /app /home/user

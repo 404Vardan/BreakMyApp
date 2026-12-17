@@ -99,3 +99,32 @@ def apply_vaccine(uid: str, request: Request) -> dict:
         return vaccine.apply(folder, bug)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+# ------------------------------------------------------------------ Bug Reels
+
+@router.get("/bugs/{uid}/reel")
+def reel(uid: str, request: Request, format: str = "16x9"):
+    """A short captioned video of the bug, made from the real frames of its verified replay."""
+    from fastapi.responses import FileResponse
+
+    from agent.reels.make_reel import SIZES, make_reel
+
+    if format not in SIZES:
+        raise HTTPException(422, "format must be 16x9 or 9x16")
+    db = request.app.state.db
+    bug = db.bug(uid)
+    if bug is None:
+        raise HTTPException(404, "No such bug")
+    record = dict(bug["record"] or {}) | {"bug_no": bug["bug_no"]}
+    evidence = record.get("evidence") or {}
+    anchor = evidence.get("trace") or evidence.get("screenshot")
+    root = request.app.state.runs.artifact_dir
+    bug_dir = (root / anchor).parent if anchor else request.app.state.runs.mission_dir(bug["mission_id"]) / "bugs" / record["id"]
+    out = bug_dir / f"reel_{format}.mp4"
+    if not out.exists():
+        try:
+            make_reel(record, bug_dir, out, format)
+        except Exception as exc:  # ffmpeg missing or a broken trace: say so plainly
+            raise HTTPException(503, f"Couldn't make the reel: {exc}") from exc
+    return FileResponse(out, media_type="video/mp4", filename=f"{bug['bug_no']}-{format}.mp4")
