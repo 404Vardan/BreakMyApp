@@ -35,6 +35,7 @@ export default function TestSetup() {
   const [connecting, setConnecting] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
   const [login, setLogin] = useState({ url: "/login", username: "", password: "" });
+  const [focus, setFocus] = useState("");
 
   async function connect() {
     setConnecting(true); setProjectError(null); setProject(null);
@@ -55,7 +56,7 @@ export default function TestSetup() {
       const chosen = extras.includes("promise-checker") ? [...personas, "promise"] : personas;
       const labs = extras.filter((x) => x.endsWith("-lab")).map((x) => LAB_IDS[x]).filter(Boolean);
       const { id } = await api.start({ target_url: url.trim(), mission_type: test, personas: chosen, owner_confirmed: owner, budget,
-        project_id: project?.id ?? null, labs,
+        project_id: project?.id ?? null, labs, focus: focus.trim() || undefined,
         login: login.username.trim() && login.password ? { ...login, username: login.username.trim() } : null });
       router.push(`/app/missions/${id}`);
     } catch (e) {
@@ -100,6 +101,13 @@ export default function TestSetup() {
               </button>
             );
           })}
+        </div>
+        <div className="border-t border-line p-5">
+          <label className="code block text-dim" htmlFor="focus">What matters most? <span className="text-faint">· optional · tested first</span></label>
+          <input id="focus" className="field mt-1.5 text-[13px]" value={focus} maxLength={300}
+            onChange={(e) => setFocus(e.target.value)}
+            placeholder="e.g. checkout and payment must never go wrong" />
+          <p className="mt-1.5 text-[12px] text-faint">In plain words. We test what you name first; nothing is skipped.</p>
         </div>
       </section>
 
