@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from ..models import Attack, Violation
 from ..runner import Outcome
-from . import commerce, forms, universal
+from . import commerce, forms, promises, universal
 
 RULES = {
     # universal
@@ -37,6 +37,9 @@ RULES = {
                        "definition": "The cart charges a different price from the catalogue."},
     "DUPLICATE_RECORD": {"severity": "high", "pack": "commerce",
                          "definition": "One action creates more than one record."},
+    # promises the app makes on its own pages
+    "PROMISE_BROKEN": {"severity": "high", "pack": "promises",
+                       "definition": "The app breaks a promise written on its own pages, such as a free-delivery threshold."},
     # forms
     "EMPTY_FORM_ACCEPTED": {"severity": "medium", "pack": "forms",
                             "definition": "A form with required fields is accepted with every field empty."},
@@ -51,6 +54,7 @@ def evaluate(attack: Attack, out: Outcome, ctx: dict) -> list[Violation]:
     if ctx.get("commerce"):
         found += commerce.check(attack, out, ctx)
     found += forms.check(attack, out, ctx)
+    found += promises.check(attack, out, ctx)
     unique: dict[str, Violation] = {}
     for v in found:
         unique.setdefault(v.signature, v)

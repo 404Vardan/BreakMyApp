@@ -26,7 +26,7 @@ def main() -> None:
         elif arg in PLANTED:
             fixes.add(arg)
         else:
-            sys.exit(f"Unknown bug '{arg}'. Use B01-B12, all or reset.")
+            sys.exit(f"Unknown bug '{arg}'. Use B01-B13, all or reset.")
     FIXES_FILE.write_text(json.dumps(sorted(fixes)), encoding="utf-8")
     for bug, title in PLANTED.items():
         print(f"  {'fixed ' if bug in fixes else 'BROKEN'}  {bug}  {title}")

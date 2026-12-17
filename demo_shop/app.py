@@ -1,4 +1,4 @@
-"""DemoKart: the demo shop BreakMyApp attacks. It has 12 deliberately planted bugs.
+"""DemoKart: the demo shop BreakMyApp attacks. It has 13 deliberately planted bugs.
 
 The agent is never told about these bugs and never reads planted_bugs.json; only
 tools/score.py does, after a run, to count what was found.
@@ -14,6 +14,7 @@ Bugs (see planted_bugs.json for the rule each one breaks):
   B04 double-clicking Place order makes two orders    B10 POST /api/cart crashes when quantity is text
   B05 a coupon can be applied again and again         B11 POST /api/cart trusts a price sent by the client
   B06 sign-up accepts an empty form                   B12 a product image is missing
+  B13 the banner promises free delivery above ₹999, but delivery is charged until ₹1,499
 
 Run:  uvicorn demo_shop.app:app --port 8000
 """
@@ -31,7 +32,7 @@ from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
 FIXES_FILE = Path(__file__).with_name("fixes.json")
-BUG_IDS = [f"B{n:02d}" for n in range(1, 13)]
+BUG_IDS = [f"B{n:02d}" for n in range(1, 14)]
 
 
 def fixed(bug: str) -> bool:
@@ -56,6 +57,13 @@ PRODUCTS = {
         "blurb": "Waterproof, loud, and it floats."},
 }
 COUPON = {"code": "WELCOME500", "amount": 500, "min_order": 999}
+DELIVERY = {"fee": 49, "free_above": 999}   # what the banner promises
+
+
+def delivery_fee(subtotal) -> int:
+    """BUG B13: the code uses ₹1,499 as the free-delivery threshold instead of the ₹999 the banner promises."""
+    threshold = DELIVERY["free_above"] if fixed("B13") else 1499
+    return 0 if subtotal <= 0 or subtotal >= threshold else DELIVERY["fee"]
 
 SESSIONS: dict[str, dict] = {}   # sid -> {"cart": {pid: {"qty", "price"}}, "coupons": [...], "reviews": {pid: [...]}}
 ORDERS: list[dict] = []
@@ -95,8 +103,9 @@ def cart_view(sess: dict) -> dict:
         items.append({"product_id": pid, "name": product["name"], "image": product["image"],
                       "price": line["price"], "quantity": line["qty"], "line_total": amount(line_total)})
     discount = COUPON["amount"] * len(sess["coupons"])
-    total = max(0, subtotal - discount) if discount else subtotal
-    return {"items": items, "subtotal": amount(subtotal), "discount": amount(discount),
+    delivery = delivery_fee(subtotal) if items else 0
+    total = (max(0, subtotal - discount) if discount else subtotal) + delivery
+    return {"items": items, "subtotal": amount(subtotal), "discount": amount(discount), "delivery": delivery,
             "total": amount(total), "coupons": sess["coupons"]}
 
 
@@ -341,6 +350,7 @@ def home():
     cards = "".join(product_card(p) for p in PRODUCTS.values())
     return page("Shop", f"""<div class="hero"><h1>Gadgets you'll actually use</h1>
 <p>New here? Use code <b>{COUPON['code']}</b> for ₹{COUPON['amount']} off orders over ₹{COUPON['min_order']}.</p>
+<p>Free delivery on orders above ₹{DELIVERY['free_above']:,}.</p>
 <p><a href="/deals" style="color:#fff">See today's deals →</a></p></div>
 <h2>Featured</h2><div class="grid">{cards}</div>""")
 
@@ -429,6 +439,7 @@ document.getElementById('lines').innerHTML = CART.items.map(i =>
   `<tr><td>${{i.name}}</td><td>${{i.quantity}}</td><td>${{fmt(i.price)}}</td><td>${{fmt(i.line_total)}}</td></tr>`).join('');
 document.getElementById('sums').innerHTML = `Subtotal: ${{fmt(CART.subtotal)}}<br>` +
   (CART.coupons.length ? `Discount (${{CART.coupons.join(', ')}}): ${{fmt(CART.discount)}}<br>` : '') +
+  `Delivery: ${{CART.delivery ? fmt(CART.delivery) : 'Free'}}<br>` +
   `<span class="total">Total: ${{fmt(CART.total)}}</span>`;
 document.getElementById('apply-coupon').onclick = async () => {{
   const code = document.getElementById('coupon').value;

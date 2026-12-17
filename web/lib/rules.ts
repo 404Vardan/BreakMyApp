@@ -6,6 +6,7 @@ export const RULES: Record<string, string> = {
   DEAD_LINK: "A link takes you to a page that doesn't exist.",
   BROKEN_ASSET: "A picture or file the page needs is missing.",
   BROKEN_VALUE: "The page shows a broken value like NaN, undefined or null to the customer.",
+  PROMISE_BROKEN: "The site promised customers something (like free delivery above a price) and the shop didn't keep it.",
   LEAKED_ERROR_DETAILS: "An error showed users the app's insides: a stack trace, a code file and line, or a database error.",
   HTML_INJECTION: "Text a user typed was turned into live page content, which attackers can abuse.",
   NEG_MONEY: "An amount of money on the page went below zero.",

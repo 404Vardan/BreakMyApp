@@ -10,6 +10,7 @@ PERSONAS = {
     "impatient": {"name": "Impatient User", "colour": "#f59e0b"},
     "grandparent": {"name": "Confused Grandparent", "colour": "#ec4899"},
     "api": {"name": "API Attacker", "colour": "#8b5cf6"},
+    "promise": {"name": "Promise Checker", "colour": "#3ddc84"},
 }
 
 

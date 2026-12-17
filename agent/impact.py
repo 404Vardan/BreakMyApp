@@ -28,6 +28,11 @@ def _amount_text(raw: str) -> str:
 
 def impact(rule: str, data: dict, attack_meta: dict | None = None) -> str:
     d = data or {}
+    if rule == "PROMISE_BROKEN":
+        if d.get("kind") == "free_delivery":
+            return (f"Customers who order {_rupees(d.get('subtotal'))} are charged {_rupees(d.get('fee'))} delivery "
+                    f"your own banner says is free. That's a broken promise on every such order.")
+        return "The shop doesn't do what its own pages promise customers."
     if rule == "NEG_MONEY":
         return (f"A customer can check out with a total of {_amount_text(d.get('amount', ''))}, "
                 f"so the shop would owe them money.")

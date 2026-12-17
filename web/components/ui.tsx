@@ -12,6 +12,7 @@ export const PERSONAS: Record<string, { name: string; code: string; colour: stri
   impatient: { name: "Impatient user", code: "I-02", colour: "#5cc8ff", blurb: "Double-clicks every button, then counts what it created" },
   grandparent: { name: "Confused grandparent", code: "G-03", colour: "#ff7ac6", blurb: "Sends empty forms and puts the wrong thing in every box" },
   api: { name: "Back-door tester", code: "A-04", colour: "#8fa2ff", blurb: "Skips the buttons and sends broken requests straight to your server" },
+  promise: { name: "Promise checker", code: "P-06", colour: "#7ee0b0", blurb: "Reads what your site promises customers and checks the shop keeps it" },
   verifier: { name: "Double-checker", code: "V-05", colour: "#ffd400", blurb: "Repeats every problem twice in a fresh browser before calling it a bug" },
 };
 

@@ -8,6 +8,7 @@ Reporter. The command line and the backend both drive missions through this clas
 from __future__ import annotations
 
 import json
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,8 @@ from .events import Emitter
 from .llm import LLM
 from .models import AppModel, Attack, Violation
 from .policy import BudgetExceeded, Policy
+from .promises import extract as promise_extract
+from .attacks import promise as promise_attacks
 from .reporter import bug_record, health, now, sort_bugs, write_report
 from .rules import RULES, SEVERITY_ORDER, evaluate
 from .runner import run_steps
@@ -38,10 +41,11 @@ def new_mission_id() -> str:
 class Mission:
     def __init__(self, target_url: str, mission_type: str = "full", personas: list[str] | None = None, *,
                  owner_confirmed: bool = False, config: Config | None = None, emitter: Emitter | None = None,
-                 mission_id: str | None = None):
+                 mission_id: str | None = None, priority_routes: list[str] | None = None):
         self.target = target_url.rstrip("/") + "/"
         self.mission_type = mission_type if mission_type in attacks.MISSIONS else "full"
         self.personas = personas
+        self.priority_routes = priority_routes or []   # routes built from vague prompts (Prompt Forensics)
         self.config = config or Config()
         self.emitter = emitter or Emitter()
         self.id = mission_id or new_mission_id()
@@ -64,6 +68,40 @@ class Mission:
 
     def _node_status(self, location: str, status: str) -> None:
         self.emitter.emit("scout.node.status", key=location, status=status)
+
+    def _promises(self, browser, model: AppModel) -> list[dict]:
+        """Promises written on the app's pages (banners, footers, delivery pages)."""
+        texts = {route: text for route, text in model.baseline.items()}
+        for path, facts in model.pages.items():
+            texts.setdefault(path, facts.get("text", "") if isinstance(facts, dict) else "")
+        found = promise_extract.find(texts)
+        for p in found:
+            self.emitter.emit("promise.found", promise=p)
+        if found:
+            self.emitter.say(f"Found {len(found)} promise(s) on the site, e.g. “{found[0]['quote'][:80]}”",
+                             persona="promise", kind="info")
+        return found
+
+    def _catalogue(self, browser, model: AppModel):
+        if not model.catalogue_path:
+            return None
+        out = run_steps(browser, self.target, [{"kind": "json", "name": "catalogue", "path": model.catalogue_path}],
+                        self.policy)
+        return out.json.get("catalogue")
+
+    def _prompt_guided(self, plan: list[Attack]) -> list[Attack]:
+        """Attacks on features built from vague prompts go first. This only changes the order."""
+        def risky(a: Attack) -> bool:
+            path = re.sub(r"\{[^}]*\}", "{}", a.target.split(" ")[-1].split("#")[0])
+            return any(re.sub(r"\{[^}]*\}|:\w+|\[[^\]]*\]", "{}", r).rstrip("/") == path.rstrip("/")
+                       for r in self.priority_routes)
+        first = [a for a in plan if risky(a)]
+        if first:
+            self.emitter.say(f"Prompt-guided: {len(first)} attacks on features built from vague prompts go first",
+                             kind="info")
+            for a in first:
+                a.narration = f"Prompt-guided: {a.narration}" if a.narration else a.narration
+        return first + [a for a in plan if not risky(a)]
 
     # ------------------------------------------------------------ the mission
 
@@ -128,6 +166,11 @@ class Mission:
         # 2. attack
         self.set_state("attacking")
         plan = attacks.plan(model, self.mission_type, self.personas)
+        promises = self._promises(browser, model)
+        if promises and (self.personas is None or "promise" in self.personas) and self.mission_type != "signup":
+            plan = promise_attacks.plan(model, promises, self._catalogue(browser, model)) + plan
+        if self.priority_routes:
+            plan = self._prompt_guided(plan)
         self.stats["attacks_planned"] = len(plan)
         self.emitter.say(f"{len(plan)} attacks planned", kind="info")
         stopped = None
@@ -214,6 +257,19 @@ class Mission:
         # 4. report
         self.set_state("reporting")
         bugs = sort_bugs(bugs)
+        for p in promises:
+            if not p["testable"]:
+                untested.append({"what": f"Promise: “{p['quote']}”", "reason": p.get("reason", "can't be tested")})
+                continue
+            tested = any(a.kind == "promise" and a.meta["promise"]["id"] == p["id"] for a in plan)
+            broken = next((b for b in bugs if b["rule"] == "PROMISE_BROKEN"
+                           and b.get("replay", {}).get("attack", {}).get("meta", {}).get("promise", {}).get("id") == p["id"]), None)
+            p["status"] = "broken" if broken else ("kept" if tested else "untested")
+            p["bug_id"] = broken["id"] if broken else None
+            p["contract"] = promise_extract.describe(p)
+            if not tested:
+                p["reason"] = "The app's cart couldn't be reached through its API"
+                untested.append({"what": f"Promise: “{p['quote']}”", "reason": p["reason"]})
         untested += [{"what": b["url"], "reason": b["reason"]} for b in self.policy.blocked]
         return {
             "status": "cancelled" if self.cancel_event.is_set() else "completed",
@@ -222,6 +278,7 @@ class Mission:
             "counts": {"confirmed": len(bugs), "suspected": len(suspected), "discarded": len(discarded),
                        "errors": len(errors)},
             "rule_context": ctx,
+            "promises": promises,
             "map": {"nodes": list(model.nodes.values()), "edges": list(model.edges.values())},
             "elapsed_seconds": round(self.policy.elapsed, 1),
         }
