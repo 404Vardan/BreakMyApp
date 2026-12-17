@@ -303,11 +303,141 @@ function Belt() {
   );
 }
 
+/* ---------- the decode: inside the scanner the page comes apart into the layers it's made of ---------- */
+const GLY = "█▓▒░<>/[]{}#$%&*+=01";
+const LAYER_Y = [1.05, 1.8, 2.55];
+const W = (r: R) => [r.x + r.w / 2, -(r.y + r.h / 2)] as const;        // page point → world x, z
+const CALLS = [
+  { from: PAGE[4], text: "POST /api/coupon", bug: true },
+  { from: PAGE[6], text: "POST /api/cart", bug: true },
+  { from: PAGE[8], text: "POST /api/orders", bug: true },
+  { from: PAGE[2], text: "GET /api/products/1", bug: false },
+];
+const TABLES = [
+  { name: "carts", x: -1.35, rows: 4, bad: 2, why: "qty -5" },
+  { name: "orders", x: 0, rows: 5, bad: 3, why: "saved twice" },
+  { name: "coupons", x: 1.35, rows: 3, bad: 0, why: "used 5×" },
+];
+const opened = (p: number) => seg(p, 0.42, 0.56) * (1 - seg(p, 0.8, 0.88));
+
+/** A label whose text scrambles in as its layer opens. */
+function DecodeLabel({ position, text, k, className }: { position: [number, number, number]; text: string; k: number; className: string }) {
+  const el = useRef<HTMLDivElement | null>(null);
+  const setEl = useCallback((e: HTMLDivElement) => { el.current = e; e.style.opacity = "0"; }, []);
+  useFrame((state) => {
+    const e = el.current;
+    if (!e) return;
+    const o = seg(opened(progress.current), 0.15 + k * 0.12, 0.6 + k * 0.12);
+    e.style.opacity = String(o);
+    const locked = Math.floor(o * text.length);
+    const f = Math.floor(state.clock.elapsedTime * 30);
+    e.textContent = o >= 1 ? text : text.split("").map((ch, i) => (i < locked || ch === " " ? ch : GLY[(i * 7 + f) % GLY.length])).join("");
+  });
+  return <Label position={position} text="" className={className} onEl={setEl} />;
+}
+
+function rect(x0: number, z0: number, x1: number, z1: number, y: number) {
+  return [x0, y, z0, x1, y, z0, x1, y, z0, x1, y, z1, x1, y, z1, x0, y, z1, x0, y, z1, x0, y, z0];
+}
+
+function Layers() {
+  const root = useRef<THREE.Group>(null!);
+  const frames = useRef<THREE.LineBasicMaterial>(null!);
+  const bones = useRef<THREE.LineBasicMaterial>(null!);
+  const wires = useRef<THREE.LineBasicMaterial>(null!);
+  const pulses = useRef<THREE.InstancedMesh>(null!);
+  const rows = useRef<THREE.InstancedMesh>(null!);
+  const m = useMemo(() => new THREE.Matrix4(), []);
+  const c = useMemo(() => new THREE.Color(), []);
+
+  const geo = useMemo(() => {
+    const frame: number[] = [], bone: number[] = [], wire: number[] = [];
+    const hw = PW / 2 + 0.08, hh = PH / 2 + 0.08;
+    LAYER_Y.forEach((y) => frame.push(...rect(-hw, -hh, hw, hh, y)));
+    PAGE.forEach((r) => { const [x0, z0] = [r.x, -r.y - r.h]; bone.push(...rect(x0, z0, x0 + r.w, -r.y, LAYER_Y[0])); });
+    CALLS.forEach((call, i) => {
+      const [x, z] = W(call.from), ex = -1.5 + i * 1.0;
+      wire.push(x, 0.3, z, x, LAYER_Y[0], z, x, LAYER_Y[0], z, ex, LAYER_Y[1], -0.4, ex, LAYER_Y[1], -0.4, TABLES[i % 3].x, LAYER_Y[2], 0.2);
+    });
+    const mk = (a: number[]) => new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(a, 3));
+    return { frame: mk(frame), bone: mk(bone), wire: mk(wire) };
+  }, []);
+  const ROWS = TABLES.reduce((n, t) => n + t.rows, 0);
+
+  useFrame((state) => {
+    const p = progress.current, o = opened(p), t = state.clock.elapsedTime;
+    root.current.visible = o > 0.001;
+    if (!root.current.visible) return;
+    // layers rise out of the page, one after another
+    root.current.scale.y = Math.max(0.001, seg(o, 0, 0.7));
+    frames.current.opacity = 0.55 * o;
+    bones.current.opacity = o;
+    wires.current.opacity = 0.9 * seg(o, 0.35, 0.8);
+    // data packets running up the wires
+    CALLS.forEach((call, i) => {
+      const [x, z] = W(call.from), ex = -1.5 + i * 1.0;
+      for (let j = 0; j < 3; j++) {
+        const u = (t * 0.35 + j / 3 + i * 0.17) % 1;
+        const a = u < 0.33 ? u / 0.33 : u < 0.66 ? (u - 0.33) / 0.33 : (u - 0.66) / 0.34;
+        const [px, py, pz] = u < 0.33 ? [x, 0.3 + (LAYER_Y[0] - 0.3) * a, z]
+          : u < 0.66 ? [x + (ex - x) * a, LAYER_Y[0] + (LAYER_Y[1] - LAYER_Y[0]) * a, z + (-0.4 - z) * a]
+          : [ex + (TABLES[i % 3].x - ex) * a, LAYER_Y[1] + (LAYER_Y[2] - LAYER_Y[1]) * a, -0.4 + 0.6 * a];
+        m.makeScale(o, o, o).setPosition(px, py, pz);
+        pulses.current.setMatrixAt(i * 3 + j, m);
+      }
+    });
+    pulses.current.instanceMatrix.needsUpdate = true;
+    // database rows; the bad ones blink red
+    let n = 0;
+    TABLES.forEach((tb) => {
+      for (let j = 0; j < tb.rows; j++) {
+        const grow = seg(o, 0.55 + j * 0.05, 0.75 + j * 0.05);
+        m.makeScale(grow, 1, 1).setPosition(tb.x, LAYER_Y[2] + 0.02, -0.75 + j * 0.24);
+        rows.current.setMatrixAt(n, m);
+        const bad = j === tb.bad;
+        rows.current.setColorAt(n, bad ? c.copy(RED).multiplyScalar(0.6 + 0.4 * Math.sin(t * 6)) : c.setRGB(0.9, 0.92, 0.95));
+        n++;
+      }
+    });
+    rows.current.instanceMatrix.needsUpdate = true;
+    if (rows.current.instanceColor) rows.current.instanceColor.needsUpdate = true;
+  });
+
+  const tagCls = "font-mono text-[10.5px] tracking-widest uppercase";
+  return (
+    <group ref={root}>
+      <lineSegments geometry={geo.frame}><lineBasicMaterial ref={frames} color={[1.4, 1.1, 0]} transparent toneMapped={false} /></lineSegments>
+      <lineSegments geometry={geo.bone}><lineBasicMaterial ref={bones} color={BONE} transparent toneMapped={false} /></lineSegments>
+      <lineSegments geometry={geo.wire}><lineBasicMaterial ref={wires} color={[0.5, 1.6, 2.4]} transparent toneMapped={false} /></lineSegments>
+      <instancedMesh ref={pulses} args={[undefined, undefined, CALLS.length * 3]}>
+        <boxGeometry args={[0.06, 0.06, 0.06]} />
+        <meshBasicMaterial color={[0.6, 2.2, 3]} toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={rows} args={[undefined, undefined, ROWS]}>
+        <boxGeometry args={[1.0, 0.03, 0.16]} />
+        <meshBasicMaterial toneMapped={false} />
+      </instancedMesh>
+      {(["01 · what you see", "02 · structure: every box on the page", "03 · wiring: what each button sends", "04 · data: what gets saved"] as const).map((text, k) => (
+        <DecodeLabel key={text} k={k} text={text} position={[-PW / 2 - 0.1, k === 0 ? 0.3 : LAYER_Y[k - 1], PH / 2 + 0.1]}
+          className={`${tagCls} -translate-x-1/2 bg-black/70 px-1.5 py-0.5 text-hz`} />
+      ))}
+      {CALLS.map((call, i) => (
+        <DecodeLabel key={call.text} k={2 + i * 0.3} text={call.text} position={[-1.5 + i * 1.0, LAYER_Y[1] + 0.12, -0.4]}
+          className={`${tagCls} bg-black/70 px-1 ${call.bug ? "text-[#ff6b6b]" : "text-[#7fd4ff]"}`} />
+      ))}
+      {TABLES.map((tb, i) => (
+        <DecodeLabel key={tb.name} k={3 + i * 0.2} text={`${tb.name} · ${tb.why}`} position={[tb.x, LAYER_Y[2] + 0.18, -1.05]}
+          className={`${tagCls} bg-black/70 px-1 text-[#ff6b6b]`} />
+      ))}
+    </group>
+  );
+}
+
 const KEYS: [THREE.Vector3, THREE.Vector3][] = [
   [new THREE.Vector3(-4.2, 7.4, 9.6), new THREE.Vector3(-3.4, 0.6, 0)],
   [new THREE.Vector3(-2.6, 6.6, 6.6), new THREE.Vector3(-2.3, 0.3, 0)],
-  [new THREE.Vector3(-2.0, 5.6, 5.4), new THREE.Vector3(-2.0, 0.2, 0)],
-  [new THREE.Vector3(-1.8, 5.4, 5.2), new THREE.Vector3(-1.9, 0.2, 0)],
+  [new THREE.Vector3(-2.6, 4.6, 7.8), new THREE.Vector3(-1.9, 1.3, 0)],
+  [new THREE.Vector3(0.6, 4.8, 7.6), new THREE.Vector3(-1.6, 1.4, 0)],
   [new THREE.Vector3(2.4, 6.6, 7.8), new THREE.Vector3(2.6, 0.2, 0)],
 ];
 const pos = new THREE.Vector3(), aim = new THREE.Vector3(), aimNow = new THREE.Vector3(-3.4, 0.6, 0);
@@ -349,6 +479,7 @@ export default function XrayScene() {
       <Belt />
       <Scanner />
       <Page />
+      <Layers />
       <EffectComposer>
         <Bloom mipmapBlur luminanceThreshold={1} intensity={1.15} />
         <Vignette offset={0.25} darkness={0.75} />
