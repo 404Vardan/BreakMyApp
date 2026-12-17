@@ -46,6 +46,16 @@ class LLM:
             f"Title: {bug['title']}\nWhere: {bug['location']}\nExpected: {bug['expected']}\n"
             f"Actual: {bug['actual']}\nImpact: {bug['impact']}")
 
+    def focus_routes(self, focus: str, routes: list[str]) -> list[str]:
+        """Which of these routes the owner's own words are about. Only ever picks from the given list."""
+        answer = self._ask(
+            "An app owner said what matters most to them in their app. From the list of routes below, "
+            "return only the ones that match, one per line, copied exactly. Return nothing else.\n\n"
+            f"What matters: {focus}\n\nRoutes:\n" + "\n".join(routes))
+        if not answer:
+            return []
+        return [line.strip() for line in answer.splitlines() if line.strip() in routes]
+
     def summary(self, report: dict) -> str:
         counts = report["counts"]
         template = (f"BreakMyApp confirmed {counts['confirmed']} bug(s) on {report['target']}, each reproduced "

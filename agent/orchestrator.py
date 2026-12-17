@@ -28,6 +28,7 @@ from .reporter import bug_record, health, now, sort_bugs, write_report
 from .rules import RULES, SEVERITY_ORDER, evaluate
 from .runner import run_steps
 from .scout import Scout
+from .util import route_template
 from .verifier import retest as retest_bug
 from .verifier import verify
 
@@ -43,11 +44,14 @@ def new_mission_id() -> str:
 LEAN_ARGS = ["--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--mute-audio",
              "--disable-background-networking", "--disable-renderer-backgrounding"] if os.getenv("BMA_HOSTED") == "1" else []
 
+FOCUS_STOP = {"the", "and", "for", "with", "that", "this", "our", "most", "matters", "about", "important",
+              "make", "sure", "works", "work", "page", "pages", "app", "please", "test", "testing", "users"}
+
 class Mission:
     def __init__(self, target_url: str, mission_type: str = "full", personas: list[str] | None = None, *,
                  owner_confirmed: bool = False, config: Config | None = None, emitter: Emitter | None = None,
                  mission_id: str | None = None, priority_routes: list[str] | None = None,
-                 labs: list[str] | None = None, login: dict | None = None):
+                 labs: list[str] | None = None, login: dict | None = None, focus: str = ""):
         self.target = target_url.rstrip("/") + "/"
         self.mission_type = mission_type if mission_type in attacks.MISSIONS else "full"
         self.personas = personas
@@ -55,6 +59,7 @@ class Mission:
         # test account for pages behind a login: {"url", "username", "password"}; the password is dropped after use
         self.login = dict(login) if login and login.get("username") and login.get("password") else None
         self.signed_in_as: str | None = None
+        self.focus = (focus or "").strip()[:300]           # "what matters most", in the owner's words
         self.priority_routes = priority_routes or []   # routes built from vague prompts (Prompt Forensics)
         self.config = config or Config()
         self.emitter = emitter or Emitter()
@@ -112,6 +117,24 @@ class Mission:
             for a in first:
                 a.narration = f"Prompt-guided: {a.narration}" if a.narration else a.narration
         return first + [a for a in plan if not risky(a)]
+
+    def _focused(self, plan: list[Attack], model) -> list[Attack]:
+        """Attacks on what the owner said matters go first. Only the order changes; nothing is skipped."""
+        routes = sorted({route_template(p) for p in model.pages}
+                        | {f"{e['method']} {e['path']}" for e in model.endpoints})
+        picked = set(self.llm.focus_routes(self.focus, routes)) if self.llm.available else set()
+        words = {w for w in re.findall(r"[a-z]{3,}", self.focus.lower())} - FOCUS_STOP
+        def wanted(a: Attack) -> bool:
+            where = a.target.split(" ")[-1].split("#")[0]
+            hit_route = route_template(where) in picked or a.target in picked
+            text = f"{a.target} {a.field or ''} {a.narration or ''}".lower()
+            return hit_route or any(w in text or w.rstrip("s") in text for w in words)
+        first = [a for a in plan if wanted(a)]
+        how = "with the AI's help" if picked else "by matching your words"
+        self.emitter.say(f'What matters: "{self.focus}". {len(first)} attacks on it go first ({how})'
+                         if first else f'What matters: "{self.focus}". No attacks matched it, so the usual order is kept',
+                         kind="info")
+        return first + [a for a in plan if not wanted(a)]
 
     # ------------------------------------------------------------ the mission
 
@@ -206,6 +229,8 @@ class Mission:
             plan = promise_attacks.plan(model, promises, self._catalogue(browser, model)) + plan
         if self.priority_routes:
             plan = self._prompt_guided(plan)
+        if self.focus:
+            plan = self._focused(plan, model)
         self.stats["attacks_planned"] = len(plan)
         self.emitter.say(f"{len(plan)} attacks planned", kind="info")
         stopped = None

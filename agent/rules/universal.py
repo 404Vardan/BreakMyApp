@@ -32,6 +32,11 @@ def leaked_detail(text) -> str | None:
     return short(m.group(0), 70) if m else None
 
 
+# Values that are never meant for people, even on a page nobody has attacked yet ("null" is left out:
+# it can be a normal word).
+ALWAYS_BROKEN = {"NaN", "undefined", "[object Object]"}
+
+
 def broken_values(text: str) -> set[str]:
     return set(BROKEN_WORDS.findall(text or ""))
 
@@ -49,7 +54,10 @@ def check(attack: Attack, out: Outcome, ctx: dict) -> list[Violation]:
             found.append(Violation("SERVER_ERROR", snap.route, attack.field,
                                    f"{snap.path} answered HTTP {snap.status}",
                                    {"status": snap.status, "path": snap.path}, snap.step))
-        new_words = broken_values(snap.text) - broken_values(baseline.get(snap.route, ""))
+        if attack.kind == "load":   # the explorer's plain page visit: nothing to compare against
+            new_words = broken_values(snap.text) & ALWAYS_BROKEN
+        else:
+            new_words = broken_values(snap.text) - broken_values(baseline.get(snap.route, ""))
         if new_words and not (snap.status and snap.status >= 400):
             word = sorted(new_words)[0]
             found.append(Violation("BROKEN_VALUE", snap.route, attack.field,

@@ -40,6 +40,7 @@ class MissionIn(BaseModel):
     project_id: str | None = None
     labs: list[str] = []
     login: LoginIn | None = None
+    focus: str = Field("", max_length=300)   # what matters most, in the owner's words: tested first
 
 
 def _get(request: Request, mission_id: str) -> dict:
@@ -61,7 +62,8 @@ def start(body: MissionIn, request: Request) -> dict:
     mission_id = request.app.state.runs.start_mission(body.target_url, body.mission_type, body.personas,
                                                       body.budget.model_dump(), body.owner_confirmed,
                                                       project_id=body.project_id, labs=body.labs,
-                                                      login=body.login.model_dump() if body.login and body.login.username else None)
+                                                      login=body.login.model_dump() if body.login and body.login.username else None,
+                                                      focus=body.focus)
     return {"id": mission_id, "status": "queued"}
 
 

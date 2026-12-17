@@ -13,6 +13,7 @@ from urllib.parse import urldefrag, urljoin, urlparse
 from playwright.sync_api import Browser, Playwright
 from playwright.sync_api import Error as PlaywrightError
 
+from .rules.universal import ALWAYS_BROKEN, broken_values
 from .events import Emitter
 from .models import AppModel, Attack, Violation
 from .auth import LOGIN_PATH, SIGN_OUT
@@ -225,7 +226,16 @@ class Scout:
                 self.emitter.say(f"{path} needs sign-in (sent to {landed})", page=path)
             if record:
                 self.model.pages[path] = facts
+                first_visit = route not in self.model.baseline
                 self.model.baseline.setdefault(route, facts["text"])
+                broken = broken_values(facts["text"]) & ALWAYS_BROKEN
+                if first_visit and broken and status < 400:
+                    word = sorted(broken)[0]
+                    self.emitter.say(f'{path} shows "{word}" where a real value should be', page=path, kind="bug")
+                    self.finding(Violation("BROKEN_VALUE", route, None, f'{path} shows "{word}" where a real value should be',
+                                           {"value": word, "path": path}, len(setup) + 1),
+                                 [*setup, {"kind": "goto", "path": path, "narration": f"Open {path}"}, {"kind": "snapshot"}],
+                                 f"Open {path}")
             self.node(route, "page", route, title=facts["title"], http_status=status)
             if source:
                 self.edge(route_template(source[0]), route, "links_to")

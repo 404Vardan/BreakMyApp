@@ -104,9 +104,9 @@ class LeaveIn(BaseModel):
 def leave_page():
     items = "".join(f"<li>{html.escape(l['start'] or '(no date)')} · {l['days']} day(s) · {html.escape(l['reason'] or '(no reason)')}</li>" for l in LEAVES)
     return page("Leave", f"""<h1>Apply for leave</h1><div class="card"><form onsubmit="return false">
-<label for="lv-start">From</label><input id="lv-start" name="start" type="date">
+<label for="lv-start">From</label><input id="lv-start" name="start" type="date" required>
 <label for="lv-days">Number of days</label><input id="lv-days" name="days" type="number" value="1">
-<label for="lv-reason">Reason</label><textarea id="lv-reason" name="reason" rows="3"></textarea>
+<label for="lv-reason">Reason</label><textarea id="lv-reason" name="reason" rows="3" required></textarea>
 <button id="apply-leave" type="button">Submit request</button></form><p id="msg" class="msg"></p></div>
 <div class="card"><h2>Your requests</h2><ul>{items or '<li>None yet.</li>'}</ul></div>
 <script>
