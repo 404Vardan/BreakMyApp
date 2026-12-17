@@ -95,6 +95,34 @@ Lists what it couldn't test instead of claiming everything passed.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🧬 Which prompt broke your app?**<br>
+Connect the project folder and each bug is traced back to the AI prompt that wrote its code, with what the prompt left out and a patched prompt.
+
+</td>
+<td valign="top">
+
+**💉 Vaccinate your AI**<br>
+One click adds a lasting rule to your AI tool's instructions file, so the same mistake isn't repeated in new features.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**🤝 Promise checker**<br>
+Reads promises on your own pages, like "Free delivery above ₹999", and tests whether the shop keeps them.
+
+</td>
+<td valign="top">
+
+**🎯 Prompt-guided testing**<br>
+Features built from vague prompts (no limits, no checks) are attacked first.
+
+</td>
+</tr>
 </table>
 
 ## How it works
@@ -124,7 +152,7 @@ Lists what it couldn't test instead of claiming everything passed.
 | **0 of 2** | ⚪ Ruled out |
 
 <details>
-<summary><b>The rule book (13 rules)</b></summary>
+<summary><b>The rule book (14 rules)</b></summary>
 <br>
 
 | Rule | Severity | A bug when… |
@@ -133,6 +161,7 @@ Lists what it couldn't test instead of claiming everything passed.
 | Discount within subtotal | Critical | the discount is larger than the order |
 | Price matches catalogue | Critical | the cart charges a different price from the catalogue |
 | One click, one record | High | one action creates two orders or accounts |
+| Promises kept | High | the app breaks a promise written on its own pages |
 | No server crashes | High | a page answers with HTTP 500 or above |
 | No API crashes | High | the API crashes on input it should reject |
 | No JavaScript errors | High | the page throws an uncaught error |
@@ -149,13 +178,13 @@ Lists what it couldn't test instead of claiming everything passed.
 
 ## Results
 
-BreakMyApp ships with **DemoKart**, a test shop with 12 planted real-world bugs, so results can be measured against a known answer key.
+BreakMyApp ships with **DemoKart**, a test shop with 13 planted real-world bugs, so results can be measured against a known answer key.
 
 <div align="center">
 
-<img src="https://img.shields.io/badge/bugs_found-12_%2F_12-ffd400?style=for-the-badge&labelColor=0a0a0a" alt="12 of 12 bugs found">
+<img src="https://img.shields.io/badge/bugs_found-13_%2F_13-ffd400?style=for-the-badge&labelColor=0a0a0a" alt="13 of 13 bugs found">
 <img src="https://img.shields.io/badge/false_alarms-0-3ddc84?style=for-the-badge&labelColor=0a0a0a" alt="0 false alarms">
-<img src="https://img.shields.io/badge/proven_twice-12_%2F_12-ff2e2e?style=for-the-badge&labelColor=0a0a0a" alt="12 of 12 proven twice">
+<img src="https://img.shields.io/badge/proven_twice-13_%2F_13-ff2e2e?style=for-the-badge&labelColor=0a0a0a" alt="13 of 13 proven twice">
 <img src="https://img.shields.io/badge/full_test-under_4_min-f2f0e6?style=for-the-badge&labelColor=0a0a0a" alt="Under 4 minutes">
 
 </div>
@@ -163,7 +192,7 @@ BreakMyApp ships with **DemoKart**, a test shop with 12 planted real-world bugs,
 The agent never reads the answer key. Only the scoring tool uses it, after the test is finished.
 
 <details>
-<summary><b>DemoKart's 12 planted bugs</b></summary>
+<summary><b>DemoKart's 13 planted bugs</b></summary>
 <br>
 
 | ID | Bug | Severity |
@@ -180,6 +209,7 @@ The agent never reads the answer key. Only the scoring tool uses it, after the t
 | B10 | API crashes when quantity is text | Medium |
 | B11 | API trusts a price sent by the browser | Critical |
 | B12 | A product image is missing | Low |
+| B13 | The banner promises free delivery above ₹999, but delivery is charged until ₹1,499 | High |
 
 </details>
 
@@ -268,6 +298,11 @@ BreakMyApp works fully offline without an AI key.
 | `GET` | `/api/bugs` | Proven bugs |
 | `POST` | `/api/bugs/{id}/retest` | Re-check one bug |
 | `POST` | `/api/missions/{id}/retest-all` | Re-check every bug in a test |
+| `GET` | `/api/missions/{id}/promises` | Promises found on the site and whether they were kept |
+| `POST` | `/api/projects/connect` | Connect the app's project folder (local only) |
+| `GET` | `/api/projects/{id}/prompt-risk` | Prompts that touched money, accounts or forms without limits |
+| `GET` | `/api/bugs/{id}/birth-prompt` | The prompt that wrote the buggy code |
+| `GET` / `POST` | `/api/bugs/{id}/vaccine` · `/vaccine/apply` | Preview or add a lasting rule for your AI tool |
 
 </details>
 
@@ -278,8 +313,10 @@ BreakMyApp works fully offline without an AI key.
 ```
 agent/          the testing agent
   scout.py        explorer: maps the app
-  attacks/        the four AI testers
+  attacks/        the AI testers (including the promise tester)
   rules/          the rule book
+  forensics/      which prompt wrote the buggy code; vaccines
+  promises/       reads promises on the app's pages
   verifier.py     double-checker (2 out of 2)
   reporter.py     reports, ₹ impact, fix prompts
 demo_shop/      DemoKart, the test shop with planted bugs
@@ -295,6 +332,8 @@ web/            Next.js: 3D landing page and dashboard (live view, app map, bugs
 ## Responsible use
 
 Only test applications you own or have permission to test. BreakMyApp never leaves the site it was given.
+
+Prompt history is read only on your own laptop, never uploaded or stored. Anything that looks like a key, password or e-mail address is hidden before a prompt is shown, and nothing is written to your project unless you click **Add rule**.
 
 <br>
 
