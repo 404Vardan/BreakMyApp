@@ -224,7 +224,7 @@ npm install
 npm run dev                                       # http://localhost:3000
 ```
 
-Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
+The home page is a scroll-driven 3D landing page (a second version is at `/landing/xray`). Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
 
 Each test is saved in `artifacts/missions/<id>/`, with `report.md`, `report.json`, and a screenshot and Playwright trace for every bug (`playwright show-trace trace.zip`).
 
@@ -274,7 +274,7 @@ agent/          the testing agent
 demo_shop/      DemoKart, the test shop with planted bugs
 server/         FastAPI backend with live updates
 tools/          scoring against the planted bugs
-web/            Next.js dashboard: live view, app map, bugs, re-check
+web/            Next.js: 3D landing page and dashboard (live view, app map, bugs, re-check)
   public/workflow.html   animated "how it works"
 ```
 
