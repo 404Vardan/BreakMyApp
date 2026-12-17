@@ -147,6 +147,7 @@ export const api = {
     budget: Record<string, number | undefined>;
     project_id?: string | null;
     labs?: string[];
+    login?: { url: string; username: string; password: string } | null;
   }) => post<{ id: string }>("/api/missions", body),
   connectProject: (path: string) => post<{ id: string; path: string; prompts: number; risky: number; has_history: boolean; has_git: boolean }>("/api/projects/connect", { path }),
   promptRisk: (id: string) => call<ProjectRisk>(`/api/projects/${id}/prompt-risk`),

@@ -63,6 +63,8 @@ export const modules: Module[] = [
     blurb: "Labels, button names, image descriptions, contrast and keyboard access." },
   { id: "performance-lab", name: "Speed", place: "test-setup", status: "live",
     blurb: "How long each page and request takes, slowest first." },
+  { id: "login-testing", name: "Test behind a login", place: "test-setup", status: "live", href: "/app/missions/new",
+    blurb: "Give a test account; the AI signs in once and tests the pages only signed-in users see. Never saved." },
   { id: "security-lab", name: "Security basics", place: "test-setup", status: "live",
     blurb: "Safe cookie settings and protective headers. Read-only." },
   { id: "visual-lab", name: "Looks and layout", place: "test-setup", status: "roadmap",

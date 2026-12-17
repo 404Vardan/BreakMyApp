@@ -24,6 +24,13 @@ class Budget(BaseModel):
     max_seconds: int | None = Field(None, ge=10, le=1800)
 
 
+class LoginIn(BaseModel):
+    """A test account for pages behind a login. Used once to sign in; never saved or logged."""
+    url: str = "login"
+    username: str = Field("", max_length=200)
+    password: str = Field("", max_length=200, repr=False)
+
+
 class MissionIn(BaseModel):
     target_url: str = Field(..., pattern=r"^https?://")
     mission_type: str = "full"
@@ -32,6 +39,7 @@ class MissionIn(BaseModel):
     owner_confirmed: bool = False
     project_id: str | None = None
     labs: list[str] = []
+    login: LoginIn | None = None
 
 
 def _get(request: Request, mission_id: str) -> dict:
@@ -52,7 +60,8 @@ def start(body: MissionIn, request: Request) -> dict:
         raise HTTPException(422, "Confirm that you own this app or have permission to test it")
     mission_id = request.app.state.runs.start_mission(body.target_url, body.mission_type, body.personas,
                                                       body.budget.model_dump(), body.owner_confirmed,
-                                                      project_id=body.project_id, labs=body.labs)
+                                                      project_id=body.project_id, labs=body.labs,
+                                                      login=body.login.model_dump() if body.login and body.login.username else None)
     return {"id": mission_id, "status": "queued"}
 
 

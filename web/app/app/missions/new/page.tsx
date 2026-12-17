@@ -34,6 +34,7 @@ export default function TestSetup() {
   const [project, setProject] = useState<ProjectRisk | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [projectError, setProjectError] = useState<string | null>(null);
+  const [login, setLogin] = useState({ url: "/login", username: "", password: "" });
 
   async function connect() {
     setConnecting(true); setProjectError(null); setProject(null);
@@ -54,7 +55,8 @@ export default function TestSetup() {
       const chosen = extras.includes("promise-checker") ? [...personas, "promise"] : personas;
       const labs = extras.filter((x) => x.endsWith("-lab")).map((x) => LAB_IDS[x]).filter(Boolean);
       const { id } = await api.start({ target_url: url.trim(), mission_type: test, personas: chosen, owner_confirmed: owner, budget,
-        project_id: project?.id ?? null, labs });
+        project_id: project?.id ?? null, labs,
+        login: login.username.trim() && login.password ? { ...login, username: login.username.trim() } : null });
       router.push(`/app/missions/${id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -75,6 +77,7 @@ export default function TestSetup() {
             <input className="field flex-1 py-3.5 text-base" value={url} onChange={(e) => setUrl(e.target.value)}
               placeholder="https://your-app.example" aria-label="App URL" />
             <button className="btn border-l-0" onClick={() => setUrl(DEMO_URL)}>Use demo shop</button>
+            <button className="btn border-l-0" title="DemoCampus: a MyCamu-style student portal (demo, not affiliated)" onClick={() => setUrl(DEMO_URL.replace(/\/$/, "") + "/campus/")}>Use demo campus</button>
           </div>
           <button onClick={() => setOwner(!owner)} className="mt-4 flex items-center gap-3 text-left">
             <span className={`grid size-5 place-items-center border ${owner ? "border-hz bg-hz text-black" : "border-line2"}`}>{owner && <Check className="size-3.5" strokeWidth={3} />}</span>
@@ -125,7 +128,7 @@ export default function TestSetup() {
       <section className="panel mt-5">
         <SectionLabel n="04">Also check</SectionLabel>
         <div className="grid grid-cols-2 md:grid-cols-4">
-          {byPlace("test-setup").filter((m) => m.status === "live" && m.id !== "new-test").map((m) => {
+          {byPlace("test-setup").filter((m) => m.status === "live" && m.id !== "new-test" && m.id !== "login-testing").map((m) => {
             const on = extras.includes(m.id);
             return (
               <button key={m.id} title={m.blurb} onClick={() => setExtras((l) => (on ? l.filter((x) => x !== m.id) : [...l, m.id]))}
@@ -178,6 +181,30 @@ export default function TestSetup() {
                 ))}
               </ul>
             </div>
+          )}
+        </div>
+      </section>
+
+      <section className="panel mt-5">
+        <SectionLabel n="06" right="optional · used once, never saved">Pages behind a login?</SectionLabel>
+        <div className="p-5">
+          <p className="text-[14px] text-dim">Give a <b className="text-ink">test account</b>, never your real one. The AI signs in once, then tests the pages only signed-in users see. Without it, those pages are listed under &ldquo;what we didn&apos;t test&rdquo;.</p>
+          <div className="mt-3 grid gap-3 md:grid-cols-3">
+            <label className="code">Sign-in page
+              <input className="field mt-1.5 font-mono text-[13px]" value={login.url} onChange={(e) => setLogin({ ...login, url: e.target.value })} placeholder="/login" />
+            </label>
+            <label className="code">Email or username
+              <input className="field mt-1.5 text-[13px]" value={login.username} autoComplete="off" onChange={(e) => setLogin({ ...login, username: e.target.value })} />
+            </label>
+            <label className="code">Password
+              <input type="password" className="field mt-1.5 text-[13px]" value={login.password} autoComplete="new-password" onChange={(e) => setLogin({ ...login, password: e.target.value })} />
+            </label>
+          </div>
+          {url.trim().replace(/\/$/, "") === DEMO_URL.replace(/\/$/, "") && (
+            <button className="code mt-3 underline-offset-2 hover:text-ink hover:underline"
+              onClick={() => setLogin({ url: "/login", username: "tester@demokart.test", password: "demokart-test-1" })}>
+              Use DemoKart&apos;s test account
+            </button>
           )}
         </div>
       </section>
