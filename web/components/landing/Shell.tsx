@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { CrashMark, Logo } from "@/components/brand";
 import { useWindowProgress } from "./progress";
 import { CountUp, Decode, Ticker } from "./Decode";
+import Showcase from "./Showcase";
 
 // Real findings from DemoKart, shown one at a time in the hero.
 const FOUND = [
@@ -43,7 +44,7 @@ export default function LandingShell({ scene, concept }: { scene: ReactNode; con
       {/* keeps the words readable over the 3D */}
       <div className="pointer-events-none fixed inset-y-0 left-0 z-[1] w-[58%] bg-gradient-to-r from-bg via-bg/75 to-transparent" />
 
-      <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between px-8 py-5">
+      <header className="fixed inset-x-0 top-0 z-20 flex items-center justify-between bg-gradient-to-b from-bg via-bg/80 to-transparent px-8 py-5">
         <Logo />
         <div className="flex items-center gap-2">
           <div className="mr-3 flex border border-line2 bg-bg/70 font-mono text-[10.5px] uppercase tracking-widest backdrop-blur">
@@ -102,6 +103,8 @@ export default function LandingShell({ scene, concept }: { scene: ReactNode; con
           </section>
         ))}
       </main>
+      <div id="story-end" />
+      <Showcase />
       <div className="hazard relative z-10 h-2" />
     </div>
   );

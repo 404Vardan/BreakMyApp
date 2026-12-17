@@ -11,7 +11,9 @@ export const progress = { target: 0, current: 0 };
 export function useWindowProgress() {
   useEffect(() => {
     const read = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
+      // the 3D story runs over the scroll steps only; the sections after it scroll over a still scene
+      const end = document.getElementById("story-end");
+      const max = (end ? end.offsetTop : document.documentElement.scrollHeight) - window.innerHeight;
       progress.target = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
     };
     read();
