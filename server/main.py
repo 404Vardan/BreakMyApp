@@ -4,6 +4,8 @@
 """
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -16,7 +18,10 @@ from .routes import artifacts, bugs, demo, missions  # noqa: E402
 from .runs import Runs  # noqa: E402
 
 app = FastAPI(title="BreakMyApp API", version="0.2.0")
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+# Local dashboard, the Vercel site and its previews; add more with BMA_CORS_ORIGINS (comma-separated).
+ORIGINS = ["http://localhost:3000", "http://127.0.0.1:3000",
+           *[o.strip() for o in os.getenv("BMA_CORS_ORIGINS", "").split(",") if o.strip()]]
+app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_origin_regex=r"https://break-my-app[\w-]*\.vercel\.app",
                    allow_methods=["*"], allow_headers=["*"])
 
 app.state.db = DB()
