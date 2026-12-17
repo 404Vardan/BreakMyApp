@@ -1,4 +1,4 @@
-# BreakMyApp lab: backend + agent (real Chrome) + DemoKart in one container (Hugging Face Space, port 7860).
+# BreakMyApp lab: backend + agent (real Chrome) + DemoKart in one container (Render or a Hugging Face Space; listens on $PORT).
 FROM mcr.microsoft.com/playwright/python:v1.66.0-noble
 
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 HOME=/home/user \
