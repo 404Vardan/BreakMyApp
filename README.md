@@ -123,6 +123,34 @@ Features built from vague prompts (no limits, no checks) are attacked first.
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🎬 Bug reels**<br>
+Every bug as a short captioned video, wide or phone-sized, made only from real frames of its proof replay.
+
+</td>
+<td valign="top">
+
+**🔬 Extra checks**<br>
+Phones and tablets, slow or no internet, accessibility, speed and security basics, listed apart from proven bugs.
+
+</td>
+</tr>
+<tr>
+<td valign="top">
+
+**⚔️ Human vs AI duel**<br>
+People scan a QR code and attack the demo shop from their phones while the AI does the same, on a live scoreboard.
+
+</td>
+<td valign="top">
+
+**📼 Recorded run**<br>
+If the live lab can't be reached, the dashboard replays a real recorded test and says so on every page.
+
+</td>
+</tr>
 </table>
 
 ## How it works
@@ -256,6 +284,16 @@ npm run dev                                       # http://localhost:3000
 
 The home page is a scroll-driven 3D landing page (a second version is at `/landing/xray`). Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
 
+**Human vs AI duel**
+
+Run DemoKart so phones on the same Wi-Fi or hotspot can reach it, then open **/app/duel** in the dashboard:
+
+```bash
+uvicorn demo_shop.app:app --host 0.0.0.0 --port 8000
+```
+
+People scan the QR code, pick a nickname and try to break the shop while the AI tests it for the same time. DemoKart records which hidden bug each side triggered; phones are rate-limited during a duel. Bug reels need `ffmpeg` installed.
+
 **Host the lab online**
 
 `deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container (port 7860). The workflow in `.github/workflows/sync-space.yml` deploys it to a Hugging Face Space on every push, once the repository has an `HF_SPACE` variable (`user/space-name`) and an `HF_TOKEN` secret. Point the dashboard at it with `NEXT_PUBLIC_API_URL`.
@@ -303,6 +341,10 @@ BreakMyApp works fully offline without an AI key.
 | `GET` | `/api/projects/{id}/prompt-risk` | Prompts that touched money, accounts or forms without limits |
 | `GET` | `/api/bugs/{id}/birth-prompt` | The prompt that wrote the buggy code |
 | `GET` / `POST` | `/api/bugs/{id}/vaccine` · `/vaccine/apply` | Preview or add a lasting rule for your AI tool |
+| `GET` | `/api/bugs/{id}/reel?format=16x9` | The bug's reel (`16x9` or `9x16`) |
+| `GET` | `/api/missions/{id}/labs` | Extra check results |
+| `POST` | `/api/duel/start` · `/api/duel/reset` | Start or reset a Human vs AI duel |
+| `GET` | `/api/duel/state` | Duel score, timer and join link |
 
 </details>
 
@@ -317,9 +359,11 @@ agent/          the testing agent
   rules/          the rule book
   forensics/      which prompt wrote the buggy code; vaccines
   promises/       reads promises on the app's pages
+  labs/           extra checks: devices, network, accessibility, speed, security
+  reels/          captioned bug videos (Pillow + ffmpeg)
   verifier.py     double-checker (2 out of 2)
   reporter.py     reports, ₹ impact, fix prompts
-demo_shop/      DemoKart, the test shop with planted bugs
+demo_shop/      DemoKart, the test shop with planted bugs (and the duel monitor)
 server/         FastAPI backend with live updates
 tools/          scoring, and exporting a recorded run
 deploy/         Docker image for the hosted lab
