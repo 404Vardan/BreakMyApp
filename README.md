@@ -226,6 +226,14 @@ npm run dev                                       # http://localhost:3000
 
 The home page is a scroll-driven 3D landing page (a second version is at `/landing/xray`). Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
 
+**Host the lab online**
+
+`deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container (port 7860). The workflow in `.github/workflows/sync-space.yml` deploys it to a Hugging Face Space on every push, once the repository has an `HF_SPACE` variable (`user/space-name`) and an `HF_TOKEN` secret. Point the dashboard at it with `NEXT_PUBLIC_API_URL`.
+
+In hosted mode (`BMA_HOSTED=1`) the agent tests DemoKart and public websites only. Private, loopback and cloud-internal addresses are refused, and tests run one at a time.
+
+If the dashboard can't reach a backend, it replays a real recorded test (`web/public/recorded/`, made with `python tools/export_recording.py`) and labels every page **Recorded run**.
+
 Each test is saved in `artifacts/missions/<id>/`, with `report.md`, `report.json`, and a screenshot and Playwright trace for every bug (`playwright show-trace trace.zip`).
 
 <details>
@@ -240,6 +248,9 @@ Settings come from environment variables or a `.env` file:
 | `BMA_MAX_PAGES` / `BMA_MAX_ACTIONS` / `BMA_MAX_SECONDS` | Limits for one test |
 | `BMA_HEADED` | Show the browser while testing |
 | `GEMINI_API_KEY` | Optional. Only rewords explanations; never decides a bug |
+| `BMA_HOSTED` | `1` when running as a public service: blocks private and internal addresses |
+| `BMA_CORS_ORIGINS` | Extra websites allowed to call the API (the Vercel site is allowed already) |
+| `NEXT_PUBLIC_API_URL` | Dashboard: where the backend is (default `http://127.0.0.1:8100`) |
 
 BreakMyApp works fully offline without an AI key.
 
@@ -273,7 +284,8 @@ agent/          the testing agent
   reporter.py     reports, ₹ impact, fix prompts
 demo_shop/      DemoKart, the test shop with planted bugs
 server/         FastAPI backend with live updates
-tools/          scoring against the planted bugs
+tools/          scoring, and exporting a recorded run
+deploy/         Docker image for the hosted lab
 web/            Next.js: 3D landing page and dashboard (live view, app map, bugs, re-check)
   public/workflow.html   animated "how it works"
 ```
