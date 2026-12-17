@@ -151,6 +151,20 @@ If the live lab can't be reached, the dashboard replays a real recorded test and
 
 </td>
 </tr>
+<tr>
+<td valign="top">
+
+**🔐 Test behind a login**<br>
+Give a sign-in page and a test account: the agent signs in once, uses that session only for pages that need it, and never saves the password.
+
+</td>
+<td valign="top">
+
+**🎓 DemoCampus**<br>
+A second demo app at `/campus/`, a MyCamu-style student portal (demo, not affiliated) with six planted bugs: leaked tracebacks, crashes, raw HTML and dead links.
+
+</td>
+</tr>
 </table>
 
 <div align="center">
@@ -304,11 +318,15 @@ uvicorn demo_shop.app:app --host 0.0.0.0 --port 8000
 
 People scan the QR code, pick a nickname and try to break the shop while the AI tests it for the same time. DemoKart records which hidden bug each side triggered; phones are rate-limited during a duel. Bug reels need `ffmpeg` installed.
 
+**Pages behind a login.** On the New test page, fill in the sign-in page, username and password of a test account (DemoKart's is `tester@demokart.test` / `demokart-test-1`). Through the API, add `"login": {"url": "/login", "username": "...", "password": "..."}` to the test request. Without an account, pages that need one are listed as untested.
+
+**DemoCampus.** Click **Use demo campus** on the New test page, or test `http://127.0.0.1:8000/campus/`.
+
 **Host the lab online**
 
 `deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container, listening on `$PORT`.
 
-- **Render:** `render.yaml` is a Blueprint. In Render choose **New → Blueprint**, pick this repository, and it builds and deploys the container on every push.
+- **Render:** `render.yaml` is a Blueprint. In Render choose **New → Blueprint**, pick this repository, and it builds and deploys the container on every push. On the free plan, `.github/workflows/keep-lab-awake.yml` checks its health every 10 minutes so it doesn't sleep.
 - **Hugging Face Space:** `.github/workflows/sync-space.yml` deploys it on every push once the repository has an `HF_SPACE` variable (`user/space-name`) and an `HF_TOKEN` secret.
 
 Point the dashboard at the lab with `NEXT_PUBLIC_API_URL`, and allow the dashboard's address with `BMA_CORS_ORIGINS`.
