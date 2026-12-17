@@ -6,7 +6,7 @@ import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useCallback, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Label } from "./Label";
-import { progress, seg, twice } from "./progress";
+import { progress, seg, twice, useSceneVisible } from "./progress";
 
 /* A shop page rides a belt through an X-ray scanner. Inside, it shows its skeleton and its fractures (bugs). */
 const HALF = 2.3; // the scanner spans x = -2.3 .. 2.3
@@ -459,11 +459,12 @@ function Camera() {
 }
 
 export default function XrayScene() {
-  const [dpr, setDpr] = useState(1.25);
+  const [dpr, setDpr] = useState(1);
+  const visible = useSceneVisible();
   return (
-    <Canvas dpr={dpr} camera={{ position: [-4.2, 7.4, 9.6], fov: 40 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
+    <Canvas frameloop={visible ? "always" : "never"} dpr={dpr} camera={{ position: [-4.2, 7.4, 9.6], fov: 40 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => { gl.localClippingEnabled = true; }}>
-      <PerformanceMonitor onIncline={() => setDpr(1.5)} onDecline={() => setDpr(0.9)} />
+      <PerformanceMonitor onIncline={() => setDpr(1.25)} onDecline={() => setDpr(0.75)} />
       <color attach="background" args={["#0a0a0a"]} />
       <fog attach="fog" args={["#0a0a0a", 10, 24]} />
       <ambientLight intensity={0.4} />

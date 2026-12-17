@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Page scroll as 0..1. `target` follows the scrollbar; `current` is eased towards it inside the
@@ -21,6 +21,27 @@ export function useWindowProgress() {
     window.addEventListener("resize", read);
     return () => { window.removeEventListener("scroll", read); window.removeEventListener("resize", read); };
   }, []);
+}
+
+/**
+ * False once the sections after the story cover the whole screen (the scene behind them can't be
+ * seen, so it stops drawing) or while the tab is hidden.
+ */
+export function useSceneVisible() {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const end = document.getElementById("story-end");
+    let covered = false;
+    const update = () => setVisible(!covered && document.visibilityState === "visible");
+    const io = end ? new IntersectionObserver(([e]) => {
+      covered = !e.isIntersecting && e.boundingClientRect.top < 0;
+      update();
+    }) : null;
+    if (end && io) io.observe(end);
+    document.addEventListener("visibilitychange", update);
+    return () => { io?.disconnect(); document.removeEventListener("visibilitychange", update); };
+  }, []);
+  return visible;
 }
 
 /** 0 before `a`, 1 after `b`, eased in between. */

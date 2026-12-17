@@ -21,6 +21,7 @@ export function Label({ position, text, kind = "plain", className = "", onEl }: 
   const gl = useThree((s) => s.gl);
   const anchor = useRef<THREE.Group>(null!);
   const box = useRef<HTMLDivElement | null>(null);
+  const last = useRef("");
 
   useEffect(() => {
     const el = document.createElement("div");
@@ -44,9 +45,13 @@ export function Label({ position, text, kind = "plain", className = "", onEl }: 
     const el = box.current;
     if (!el) return;
     anchor.current.getWorldPosition(v).project(camera);
-    if (v.z > 1) { el.style.visibility = "hidden"; return; }
+    // write to the page only when something changed: style writes every frame make scrolling stutter
+    const next = v.z > 1 ? "hidden" : `translate3d(${Math.round(((v.x + 1) / 2) * size.width)}px, ${Math.round(((1 - v.y) / 2) * size.height)}px, 0) translate(-50%, -50%)`;
+    if (next === last.current) return;
+    last.current = next;
+    if (next === "hidden") { el.style.visibility = "hidden"; return; }
     el.style.visibility = "visible";
-    el.style.transform = `translate3d(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px, 0) translate(-50%, -50%)`;
+    el.style.transform = next;
   });
 
   return <group ref={anchor} position={position} />;
