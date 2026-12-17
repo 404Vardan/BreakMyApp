@@ -306,7 +306,12 @@ People scan the QR code, pick a nickname and try to break the shop while the AI 
 
 **Host the lab online**
 
-`deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container (port 7860). The workflow in `.github/workflows/sync-space.yml` deploys it to a Hugging Face Space on every push, once the repository has an `HF_SPACE` variable (`user/space-name`) and an `HF_TOKEN` secret. Point the dashboard at it with `NEXT_PUBLIC_API_URL`.
+`deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container, listening on `$PORT`.
+
+- **Render:** `render.yaml` is a Blueprint. In Render choose **New → Blueprint**, pick this repository, and it builds and deploys the container on every push.
+- **Hugging Face Space:** `.github/workflows/sync-space.yml` deploys it on every push once the repository has an `HF_SPACE` variable (`user/space-name`) and an `HF_TOKEN` secret.
+
+Point the dashboard at the lab with `NEXT_PUBLIC_API_URL`, and allow the dashboard's address with `BMA_CORS_ORIGINS`.
 
 In hosted mode (`BMA_HOSTED=1`) the agent tests DemoKart and public websites only. Private, loopback and cloud-internal addresses are refused, and tests run one at a time.
 
