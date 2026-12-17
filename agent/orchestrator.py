@@ -42,11 +42,14 @@ class Mission:
     def __init__(self, target_url: str, mission_type: str = "full", personas: list[str] | None = None, *,
                  owner_confirmed: bool = False, config: Config | None = None, emitter: Emitter | None = None,
                  mission_id: str | None = None, priority_routes: list[str] | None = None,
-                 labs: list[str] | None = None):
+                 labs: list[str] | None = None, login: dict | None = None):
         self.target = target_url.rstrip("/") + "/"
         self.mission_type = mission_type if mission_type in attacks.MISSIONS else "full"
         self.personas = personas
         self.labs = labs or []                         # extra checks to run after the main test
+        # test account for pages behind a login: {"url", "username", "password"}; the password is dropped after use
+        self.login = dict(login) if login and login.get("username") and login.get("password") else None
+        self.signed_in_as: str | None = None
         self.priority_routes = priority_routes or []   # routes built from vague prompts (Prompt Forensics)
         self.config = config or Config()
         self.emitter = emitter or Emitter()
@@ -138,9 +141,29 @@ class Mission:
                           counts=report["counts"], status=report["status"])
         return report
 
+    def _sign_in(self, pw, browser):
+        """Sign in once with the test account; every browser after this starts signed in."""
+        from .auth import SignedInBrowser, SignedInPlaywright, SignInFailed, sign_in
+        login, self.login = self.login, None
+        self.set_state("signing in")
+        self.emitter.say(f"Signing in as {login['username']} (test account)")
+        try:
+            state = sign_in(browser, self.target, login.get("url") or "login", login["username"], login["password"], self.policy)
+        except (SignInFailed, Exception) as exc:  # noqa: BLE001 (any failure: test without signing in)
+            self.emitter.say(f"Couldn't sign in: {exc}. Testing without signing in.", kind="warn")
+            return pw, browser, f"Sign-in failed: {exc}"
+        self.signed_in_as = login["username"]
+        self.emitter.say(f"Signed in. Pages behind the login will be tested too.")
+        self._plain_pw = pw
+        return SignedInPlaywright(pw, state), SignedInBrowser(browser, state), None
+
     def _run(self, pw, browser) -> dict:
         model = AppModel(self.target)
         untested: list[dict] = []
+        if self.login:
+            pw, browser, problem = self._sign_in(pw, browser)
+            if problem:
+                untested.append({"what": "Pages behind the login", "reason": problem})
 
         # 1. map
         self.set_state("mapping")
@@ -150,6 +173,11 @@ class Mission:
         except BudgetExceeded as exc:
             self.emitter.say(f"Stopped mapping: {exc}", kind="warn")
         self.stats.update(pages=len(model.pages), forms=len(model.forms), endpoints=len(model.endpoints))
+        if getattr(browser, "signed_in", False):
+            paths = [*model.pages, *(e["path"] for e in model.endpoints if e.get("method") == "GET" and "{" not in e["path"])]
+            private = browser.find_private(self._plain_pw, self.target, paths)
+            self.emitter.say(f"Behind the login: {', '.join(sorted(private)) or 'nothing found'}. "
+                             "Only those are tested signed in; everything else starts in a fresh browser.")
         ctx = model.rule_context()
         suspects: dict[str, list[tuple[Attack, Violation]]] = {}
 
@@ -284,10 +312,12 @@ class Mission:
                 p["reason"] = "The app's cart couldn't be reached through its API"
                 untested.append({"what": f"Promise: “{p['quote']}”", "reason": p["reason"]})
         untested += [{"what": b["url"], "reason": b["reason"]} for b in self.policy.blocked]
+        untested += [{"what": path, "reason": "needs sign-in: add a test account to test it"}
+                     for path, f in model.pages.items() if f.get("needs_sign_in")]
         return {
             "status": "cancelled" if self.cancel_event.is_set() else "completed",
             "bugs": bugs, "suspected": suspected, "discarded": discarded, "errors": errors,
-            "untested": _unique(untested), "health": health(bugs), "stats": self.stats,
+            "signed_in_as": self.signed_in_as, "untested": _unique(untested), "health": health(bugs), "stats": self.stats,
             "counts": {"confirmed": len(bugs), "suspected": len(suspected), "discarded": len(discarded),
                        "errors": len(errors)},
             "rule_context": ctx,

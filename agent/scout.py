@@ -15,6 +15,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from .events import Emitter
 from .models import AppModel, Attack, Violation
+from .auth import LOGIN_PATH, SIGN_OUT
 from .config import AGENT_HEADER
 from .policy import Policy
 from .runner import IGNORED_CONSOLE, resolve
@@ -81,6 +82,9 @@ class Scout:
         self.emitter = emitter
         self.findings: list[tuple[Attack, Violation]] = []
         self.origin = urlparse(model.base_url).netloc
+        # an app under a sub-path (example.com/campus/) is tested on its own: stay inside that path
+        base_path = urlparse(model.base_url).path.rstrip("/")
+        self.scope = base_path + "/" if base_path else "/"
 
     # ------------------------------------------------------------ map helpers
 
@@ -108,7 +112,7 @@ class Scout:
 
     def run(self) -> AppModel:
         self.emitter.say(f"Mapping {self.model.base_url}: following every link, with no test scripts")
-        self.crawl(["/"])
+        self.crawl([self.scope])
         self.read_api()
         self.understand(quiet=True)
         if self.model.warmup and self.model.state_pages:
@@ -126,6 +130,10 @@ class Scout:
         url = urlparse(urldefrag(href)[0])
         if url.scheme not in ("http", "https") or url.netloc != self.origin:
             return None
+        if self.scope != "/" and not (url.path or "/").startswith(self.scope):
+            return None
+        if getattr(self.browser, "signed_in", False) and SIGN_OUT.search(url.path):
+            return None  # never sign the test account out mid-test
         query = "&".join(q for q in url.query.split("&") if q and not TRACKING.match(q))
         return (url.path or "/") + (f"?{query}" if query else "")
 
@@ -211,6 +219,10 @@ class Scout:
 
             facts = page.evaluate(FACTS_JS)
             facts.update(status=status, text=page.inner_text("body"), route=route)
+            landed = urlparse(page.url).path or "/"
+            if landed != (urlparse(path).path or "/") and LOGIN_PATH.search(landed):
+                facts["needs_sign_in"] = True     # sent to a sign-in page: this page is behind a login
+                self.emitter.say(f"{path} needs sign-in (sent to {landed})", page=path)
             if record:
                 self.model.pages[path] = facts
                 self.model.baseline.setdefault(route, facts["text"])
@@ -264,7 +276,9 @@ class Scout:
         api = self.playwright.request.new_context(extra_http_headers=AGENT_HEADER)
         try:
             spec, location = None, None
-            for location in SPEC_LOCATIONS:
+            # an app under a sub-path (example.com/campus/) may describe its own API there first
+            nested = urlparse(self.model.base_url).path.strip("/")
+            for location in ([loc.lstrip("/") for loc in SPEC_LOCATIONS] if nested else []) + SPEC_LOCATIONS:
                 try:
                     resp = api.get(urljoin(self.model.base_url, location))
                     data = resp.json() if resp.ok else None
