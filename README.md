@@ -77,7 +77,7 @@ Screenshot, exact steps, a replayable trace and what the bug costs you.
 <td valign="top">
 
 **🤖 Fix with your AI**<br>
-A ready-made prompt for Cursor, Claude, Lovable or any AI coding tool.
+A ready-made prompt for Cursor, Lovable, Bolt or any AI coding tool.
 
 </td>
 </tr>
@@ -103,6 +103,8 @@ Lists what it couldn't test instead of claiming everything passed.
 <img src="assets/readme/flow.svg" alt="Explorer, AI testers, rule book, double-check, report" width="100%">
 </div>
 
+<p align="center"><sub>Want the full picture? Open <code>web/public/workflow.html</code> in a browser: an animated map of the agent passing work from tester to rule to proof.</sub></p>
+
 <br>
 
 | | Tester | What it does |
@@ -120,6 +122,28 @@ Lists what it couldn't test instead of claiming everything passed.
 | **2 of 2** | 🔴 Proven bug |
 | **1 of 2** | 🟠 Needs a human look |
 | **0 of 2** | ⚪ Ruled out |
+
+<details>
+<summary><b>The rule book (13 rules)</b></summary>
+<br>
+
+| Rule | Severity | A bug when… |
+|---|---|---|
+| Money is never negative | Critical | an amount on the page is below zero |
+| Discount within subtotal | Critical | the discount is larger than the order |
+| Price matches catalogue | Critical | the cart charges a different price from the catalogue |
+| One click, one record | High | one action creates two orders or accounts |
+| No server crashes | High | a page answers with HTTP 500 or above |
+| No API crashes | High | the API crashes on input it should reject |
+| No JavaScript errors | High | the page throws an uncaught error |
+| No leaked error details | High | an error shows a stack trace, a code file and line, or a raw database error |
+| No HTML injection | High | text typed by a user is shown as live HTML |
+| Required fields | Medium | a form is accepted with every field empty |
+| No broken values | Medium | the page shows NaN, undefined or null |
+| No dead links | Medium | a link leads to a missing page |
+| No missing files | Low | an image or file fails to load |
+
+</details>
 
 **Health score** = `max(0, 100 − 25 × Critical − 10 × High − 5 × Medium − 2 × Low)`, counting proven bugs that aren't fixed yet.
 
@@ -192,6 +216,16 @@ python demo_shop/fix.py reset                     # bring every bug back
 uvicorn server.main:app --port 8100               # API docs at http://127.0.0.1:8100/docs
 ```
 
+**Run the dashboard**
+
+```bash
+cd web
+npm install
+npm run dev                                       # http://localhost:3000
+```
+
+Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
+
 Each test is saved in `artifacts/missions/<id>/`, with `report.md`, `report.json`, and a screenshot and Playwright trace for every bug (`playwright show-trace trace.zip`).
 
 <details>
@@ -240,6 +274,8 @@ agent/          the testing agent
 demo_shop/      DemoKart, the test shop with planted bugs
 server/         FastAPI backend with live updates
 tools/          scoring against the planted bugs
+web/            Next.js dashboard: live view, app map, bugs, re-check
+  public/workflow.html   animated "how it works"
 ```
 
 </details>
