@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Sidebar from "@/components/Sidebar";
 import SearchPalette from "@/components/SearchPalette";
+import RecordedBanner from "@/components/RecordedBanner";
 
 export default function DashboardLayout({ children }: LayoutProps<"/app">) {
   return (
@@ -9,7 +10,10 @@ export default function DashboardLayout({ children }: LayoutProps<"/app">) {
         <Sidebar />
         <SearchPalette />
       </Suspense>
-      <main className="lab-grid min-w-0 flex-1 px-8 py-7">{children}</main>
+      <main className="lab-grid min-w-0 flex-1 px-8 py-7">
+        <RecordedBanner />
+        {children}
+      </main>
     </div>
   );
 }

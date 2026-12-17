@@ -1,7 +1,9 @@
-// Talks to the BreakMyApp backend (port 8100). Every number on screen comes from here.
+// Talks to the BreakMyApp backend (port 8100, or the hosted lab). Every number on screen comes from here.
+// If the backend can't be reached, reads fall back to a real recorded run (see recorded.ts).
+import { isRecorded, recordedArtifact, recordedFrame, recordedGet, RecordedReadOnly, setRecorded } from "./recorded";
 
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8100";
-export const DEMO_URL = "http://127.0.0.1:8000";
+export const DEMO_URL = process.env.NEXT_PUBLIC_DEMO_URL ?? "http://127.0.0.1:8000";
 
 export type Severity = "critical" | "high" | "medium" | "low";
 export type Health = { score: number; open: Record<Severity, number>; formula: string };
@@ -81,10 +83,22 @@ export type LiveEvent = { id: number; type: string; seq?: number; payload: Recor
 export class ApiError extends Error {}
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  const write = (init?.method ?? "GET") !== "GET";
+  if (isRecorded()) {
+    if (write) throw new RecordedReadOnly();
+    return (await recordedGet(path)) as T;
+  }
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, { cache: "no-store", ...init });
+    res = await fetch(`${API}${path}`, { cache: "no-store", signal: AbortSignal.timeout(write ? 30000 : 8000), ...init });
   } catch {
+    if (!write) {
+      try {
+        const data = (await recordedGet(path)) as T;
+        setRecorded(true);
+        return data;
+      } catch { /* no recording: fall through to the real error */ }
+    }
     throw new ApiError("Backend not reachable. Start it with: uvicorn server.main:app --port 8100");
   }
   const data = await res.json().catch(() => ({}));
@@ -117,8 +131,10 @@ export const api = {
   demoReset: () => post("/api/demo/reset"),
 };
 
-export const artifact = (path: string | null | undefined) => (path ? `${API}/api/artifacts/${path}` : null);
-export const frameUrl = (id: string, n: number) => `${API}/api/missions/${id}/frames/latest?n=${n}`;
+export const artifact = (path: string | null | undefined) =>
+  path ? (isRecorded() ? recordedArtifact(path) : `${API}/api/artifacts/${path}`) : null;
+export const frameUrl = (id: string, n: number) =>
+  isRecorded() ? recordedFrame(n) : `${API}/api/missions/${id}/frames/latest?n=${n}`;
 
 export async function latestMissionId(): Promise<string | null> {
   const list = await api.missions();

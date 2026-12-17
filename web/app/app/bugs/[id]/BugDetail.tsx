@@ -84,7 +84,7 @@ export default function BugDetail() {
               <Wrench className="size-3.5" /> Apply demo fix
             </button>
           ) : null}
-          {b.evidence.trace && <a className="btn" href={artifact(b.evidence.trace)!} download><Download className="size-3.5" /> Recording (for developers)</a>}
+          {artifact(b.evidence.trace) && <a className="btn" href={artifact(b.evidence.trace)!} download><Download className="size-3.5" /> Recording (for developers)</a>}
           {byPlace("bug").map((m) => (
             <Link key={m.id} href={moduleHref(m)} title={m.blurb} className="btn border-dashed text-dim">
               {m.name} <span className="font-mono text-[9px] tracking-widest text-faint">SOON</span>

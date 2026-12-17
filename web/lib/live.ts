@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { API, type LiveEvent } from "./api";
+import { isRecorded, replayEvents } from "./recorded";
 
 /**
  * Subscribes to a mission's live events. The browser's EventSource reconnects on its own and
@@ -15,6 +16,16 @@ export function useLiveEvents(missionId: string | null, onEvent: (e: LiveEvent) 
   });
   useEffect(() => {
     if (!missionId) return;
+    if (isRecorded()) {
+      // recorded run: play the real events back instead of listening to a live backend
+      const ready = setTimeout(() => setConnected(true), 0);
+      const stop = replayEvents((e) => handler.current(e));
+      return () => {
+        clearTimeout(ready);
+        stop();
+        setConnected(false);
+      };
+    }
     const source = new EventSource(`${API}/api/missions/${missionId}/events`);
     const receive = (msg: MessageEvent) => {
       try {
