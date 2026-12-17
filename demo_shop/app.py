@@ -28,10 +28,10 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from pydantic import BaseModel
 
-from . import duel_monitor as duel
+from . import campus, duel_monitor as duel
 
 FIXES_FILE = Path(__file__).with_name("fixes.json")
 BUG_IDS = [f"B{n:02d}" for n in range(1, 14)]
@@ -70,6 +70,8 @@ def delivery_fee(subtotal) -> int:
 SESSIONS: dict[str, dict] = {}   # sid -> {"cart": {pid: {"qty", "price"}}, "coupons": [...], "reviews": {pid: [...]}}
 ORDERS: list[dict] = []
 ACCOUNTS: list[dict] = []
+# A test account for trying "test behind a login" (demo data, not a real person).
+TEST_ACCOUNT = {"name": "Demo Tester", "email": "tester@demokart.test", "password": "demokart-test-1"}
 
 app = FastAPI(title="DemoKart API", version="2.0",
               description="A small shop with deliberately planted bugs, used to test BreakMyApp.")
@@ -289,8 +291,53 @@ def signup(body: SignupIn, request: Request):
         raise HTTPException(422, "Enter your name, a valid email and a password of 8+ characters")
     if not (body.name.strip() and body.email.strip() and body.password):
         duel.hit(request, "B06")
-    ACCOUNTS.append({"name": body.name, "email": body.email})  # BUG B06: empty fields are accepted
+    ACCOUNTS.append({"name": body.name, "email": body.email, "password": body.password})  # BUG B06: empty fields are accepted
     return {"message": f"Welcome, {body.name}! Your account is ready."}
+
+
+class LoginIn(BaseModel):
+    email: str = ""
+    password: str = ""
+
+
+class AccountIn(BaseModel):
+    display_name: str = ""
+
+
+def user_of(request: Request) -> dict | None:
+    return session(request).get("user")
+
+
+@app.post("/api/login")
+def login(body: LoginIn, request: Request):
+    """The members area is built carefully on purpose: it adds pages to test, not planted bugs."""
+    email = body.email.strip().lower()
+    match = next((a for a in [TEST_ACCOUNT, *ACCOUNTS] if a["email"].strip().lower() == email and email
+                  and a.get("password") and a["password"] == body.password), None)
+    if not match:
+        raise HTTPException(401, "That email and password don't match an account")
+    session(request)["user"] = {"name": match["name"] or "there", "email": match["email"]}
+    return {"message": f"Signed in as {match['email']}"}
+
+
+@app.post("/api/account")
+def update_account(body: AccountIn, request: Request):
+    user = user_of(request)
+    if not user:
+        raise HTTPException(401, "Sign in first")
+    name = body.display_name.strip()
+    if not 1 <= len(name) <= 40:
+        raise HTTPException(422, "Your display name must be 1 to 40 characters")
+    user["name"] = name
+    return {"message": "Saved"}
+
+
+@app.get("/api/account")
+def get_account(request: Request):
+    user = user_of(request)
+    if not user:
+        raise HTTPException(401, "Sign in first")
+    return user
 
 
 @app.post("/api/products/{pid}/reviews", status_code=201)
@@ -324,6 +371,7 @@ def demo_reset():
     SESSIONS.clear()
     ORDERS.clear()
     ACCOUNTS.clear()
+    campus.reset()
     return demo_status()
 
 
@@ -413,7 +461,7 @@ def page(title: str, body: str, status: int = 200) -> HTMLResponse:
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{esc(title)} · DemoKart</title>
 <link rel="icon" href="data:,"><style>{STYLE}</style></head><body>
 <header><a class="logo" href="/">Demo<span>Kart</span></a><nav><a href="/products">Products</a>
-<a href="/deals">Today's Deals</a><a href="/signup">Sign up</a><a href="/cart">Cart</a></nav></header>
+<a href="/deals">Today's Deals</a><a href="/signup">Sign up</a><a href="/account">My account</a><a href="/cart">Cart</a></nav></header>
 <main>{body}</main></body></html>""", status_code=status)
 
 
@@ -597,8 +645,70 @@ document.getElementById('create-account').onclick = async () => {
 </script>""")
 
 
+@app.get("/login", response_class=HTMLResponse, include_in_schema=False)
+def login_page(next: str = "/account"):
+    target = next if next.startswith("/") and not next.startswith("//") else "/account"
+    return page("Sign in", f"""<h1>Sign in</h1><div class="card" style="max-width:460px">
+<form class="stack" id="login-form">
+<label for="li-email">Email</label><input id="li-email" name="email" type="email" autocomplete="username" required>
+<label for="li-password">Password</label><input id="li-password" name="password" type="password" autocomplete="current-password" required>
+<button id="sign-in" type="submit" style="margin-top:16px">Sign in</button></form>
+<p id="msg" class="msg"></p><p>New here? <a href="/signup">Create an account</a></p></div>
+<script>
+document.getElementById('login-form').onsubmit = async (e) => {{
+  e.preventDefault();
+  const r = await fetch('/api/login', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{email: document.getElementById('li-email').value, password: document.getElementById('li-password').value}})}});
+  const d = await r.json();
+  if (r.ok) location.href = {json.dumps(target)};
+  else document.getElementById('msg').textContent = d.detail || 'Something went wrong';
+}};
+</script>""")
+
+
+@app.get("/logout", include_in_schema=False)
+def logout(request: Request):
+    session(request).pop("user", None)
+    return RedirectResponse("/", 303)
+
+
+@app.get("/account", response_class=HTMLResponse, include_in_schema=False)
+def account_page(request: Request):
+    user = user_of(request)
+    if not user:
+        return RedirectResponse("/login?next=/account", 303)
+    mine = [o for o in ORDERS if o.get("sid") == request.state.sid]
+    rows = "".join(f"<li>Order #{esc(str(o['id']))}: {esc(str(o.get('total', '')))}</li>" for o in mine) or "<li>No orders yet.</li>"
+    return page("My account", f"""<h1>Hi, {esc(user['name'])}</h1><div class="card"><p>Signed in as {esc(user['email'])}</p>
+<h2>Your orders</h2><ul>{rows}</ul>
+<p><a href="/account/settings">Account settings</a> · <a href="/logout">Sign out</a></p></div>""")
+
+
+@app.get("/account/settings", response_class=HTMLResponse, include_in_schema=False)
+def account_settings(request: Request):
+    user = user_of(request)
+    if not user:
+        return RedirectResponse("/login?next=/account/settings", 303)
+    return page("Account settings", f"""<h1>Account settings</h1><div class="card" style="max-width:460px">
+<form class="stack" onsubmit="return false">
+<label for="as-name">Display name</label><input id="as-name" name="display_name" maxlength="40" value="{esc(user['name'])}" required>
+<button id="save-account" type="button" style="margin-top:16px">Save</button></form><p id="msg" class="msg"></p></div>
+<script>
+document.getElementById('save-account').onclick = async () => {{
+  const r = await fetch('/api/account', {{method: 'POST', headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{display_name: document.getElementById('as-name').value}})}});
+  const d = await r.json();
+  document.getElementById('msg').textContent = r.ok ? 'Saved' : (d.detail || 'Something went wrong');
+}};
+</script>""")
+
+
 @app.get("/deals", response_class=HTMLResponse, include_in_schema=False)
 def deals():
     if not fixed("B03"):
         raise HTTPException(404, "Not Found")  # BUG B03: the page was never built
     return page("Today's Deals", "<h1>Today's Deals</h1><div class=\"card\">No deals today. Check back tomorrow!</div>")
+
+
+# DemoCampus, the second demo app (a student portal), at /campus/. Kept out of DemoKart's API description.
+app.include_router(campus.router, include_in_schema=False)
