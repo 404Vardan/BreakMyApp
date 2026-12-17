@@ -44,10 +44,6 @@ export default function TestTabs() {
             </Link>
           );
         })}
-        <Link href="/app/modules/bug-reels" title="Coming soon"
-          className="flex items-center gap-1.5 px-4 text-[13.5px] text-faint hover:text-dim">
-          Bug reels <span className="border border-line2 px-1 font-mono text-[9px] uppercase tracking-widest">soon</span>
-        </Link>
       </nav>
     </div>
   );
