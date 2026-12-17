@@ -1,9 +1,9 @@
 "use client";
 
 import { Canvas, useFrame } from "@react-three/fiber";
-import { PerformanceMonitor } from "@react-three/drei";
+import { PerformanceMonitor, Stars, useGLTF } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { Label } from "./Label";
 import { progress, seg, twice } from "./progress";
@@ -209,12 +209,31 @@ function Dummy({ route, colour, delay }: { route: string[]; colour: string; dela
   );
 }
 
+/** The city around the app's district, built in Blender (web/scripts/make_city.py). */
+const CITY_URL = "/models/city.glb";
+function Skyline() {
+  const { scene } = useGLTF(CITY_URL);
+  useEffect(() => {
+    scene.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (!m || !("emissive" in m)) return;
+      // windows glow softly; street lamps and roof beacons cross the bloom threshold
+      if (m.name.startsWith("facade")) m.emissiveIntensity = 1.15;
+      if (m.name === "lane") m.emissiveIntensity = 0.5;
+    });
+  }, [scene]);
+  return <primitive object={scene} scale={0.42} position={[0, -0.02, 0]} />;
+}
+useGLTF.preload(CITY_URL);
+
 const KEYS: [THREE.Vector3, THREE.Vector3][] = [
-  [new THREE.Vector3(10, 8.5, 12), new THREE.Vector3(0, 0.6, 0)],
+  [new THREE.Vector3(46, 52, 58), new THREE.Vector3(0, 0, 0)],          // the whole city at night
+  [new THREE.Vector3(10, 8.5, 12), new THREE.Vector3(0, 0.6, 0)],       // zoom in on your app's district
   [new THREE.Vector3(-8, 5.5, 8.5), new THREE.Vector3(-1, 0.4, 0.4)],
   [new THREE.Vector3(1.5, 2.3, 8.2), new THREE.Vector3(1, 0.9, 1.2)],
   [new THREE.Vector3(8.5, 3.8, 6.5), new THREE.Vector3(3, 1.1, 1.2)],
   [new THREE.Vector3(11, 12, 13), new THREE.Vector3(0, 0, 0.4)],
+  [new THREE.Vector3(-40, 60, 70), new THREE.Vector3(0, 0, 0)],         // pull back out over the city
 ];
 const pos = new THREE.Vector3(), aim = new THREE.Vector3(), aimNow = new THREE.Vector3(0, 0.6, 0);
 
@@ -242,10 +261,12 @@ function Camera() {
 export default function CityScene() {
   const [dpr, setDpr] = useState(1.5);
   return (
-    <Canvas dpr={dpr} camera={{ position: [10, 8.5, 12], fov: 38 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
+    <Canvas dpr={dpr} camera={{ position: [46, 52, 58], fov: 38, far: 400 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
       <PerformanceMonitor onIncline={() => setDpr(2)} onDecline={() => setDpr(1)} />
       <color attach="background" args={["#0a0a0a"]} />
-      <fog attach="fog" args={["#0a0a0a", 14, 34]} />
+      <fog attach="fog" args={["#0a0a0a", 40, 150]} />
+      <Stars radius={160} depth={40} count={1800} factor={3} saturation={0} fade speed={0.4} />
+      <Suspense fallback={null}><Skyline /></Suspense>
       <ambientLight intensity={0.35} />
       <directionalLight position={[6, 10, 4]} intensity={0.9} color="#fff4d6" />
       <directionalLight position={[-8, 4, -6]} intensity={0.25} color="#8fa2ff" />
@@ -253,10 +274,10 @@ export default function CityScene() {
       <Camera />
 
       <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[80, 80]} />
+        <planeGeometry args={[17, 17]} />
         <meshStandardMaterial color="#0d0d0d" roughness={1} />
       </mesh>
-      <gridHelper args={[40, 40, "#262626", "#161616"]} position={[0, 0.002, 0]} />
+      <gridHelper args={[16, 16, "#2a2a2a", "#181818"]} position={[0, 0.002, 0]} />
 
       {ROADS.map(([a, b], i) => <Road key={a + b} a={at(a)} b={at(b)} i={i} />)}
       {CITY.map((b, i) => <Building key={b.id} b={b} i={i} />)}

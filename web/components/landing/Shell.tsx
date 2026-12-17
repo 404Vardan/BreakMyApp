@@ -4,12 +4,23 @@ import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import { CrashMark, Logo } from "@/components/brand";
 import { useWindowProgress } from "./progress";
+import { CountUp, Decode, Ticker } from "./Decode";
+
+// Real findings from DemoKart, shown one at a time in the hero.
+const FOUND = [
+  "QTY -5 → TOTAL ₹-7,495",
+  "PRICE 99999 SENT BY BROWSER → CHARGED ₹99,999",
+  "COUPON APPLIED 5× → ₹2,500 OFF A ₹1,499 ORDER",
+  "2 CLICKS ON PLACE ORDER → 2 ORDERS",
+  "\u201cFREE DELIVERY ABOVE ₹999\u201d → ₹1,299 ORDER CHARGED ₹49",
+  "EMPTY SIGN-UP FORM → ACCOUNT CREATED",
+];
 
 const STEPS = [
   { n: "01", title: "It explores", text: "First it visits every page, form and button, and draws a map of your app. No setup and no code." },
-  { n: "02", title: "It tries to break it", text: "Four AI testers go in: a hacker, an impatient user, a confused grandparent and a back-door tester. They type -5, double-click Pay and send empty forms." },
+  { n: "02", title: "It tries to break it", text: "AI testers go in: a hacker, an impatient user, a confused grandparent, a back-door tester and a promise checker. They type -5, double-click Pay, send empty forms and check your own promises, like free delivery above ₹999." },
   { n: "03", title: "It only shows proof", text: "A problem only counts if it breaks twice, each time in a fresh browser. Every bug comes with a screenshot, the steps, and what it costs you in ₹." },
-  { n: "04", title: "You fix it. It checks again.", text: "Copy the fix into your AI, press Check if fixed, and watch it turn green. Then you know it's safe to release." },
+  { n: "04", title: "You fix it. It checks again.", text: "See which prompt wrote the bug, copy the fix into your AI, and press Check if fixed to watch it turn green. Vaccinate your AI so it doesn't make the same mistake again." },
 ];
 
 /** The landing page around a 3D scene: fixed canvas behind, five scroll steps in front. */
@@ -49,10 +60,14 @@ export default function LandingShell({ scene, concept }: { scene: ReactNode; con
       <main className="relative z-10">
         <section className="flex min-h-screen items-center px-8 md:px-16">
           <div className="max-w-3xl">
-            <div className="code"><span className="text-hz">■</span> Crash test lab for AI-built apps</div>
+            <div className="code"><span className="text-hz">■</span> <Decode text="Crash test lab for AI-built apps" speed={22} /></div>
             <h1 className="mt-5 font-display text-[clamp(52px,7.4vw,112px)] font-extrabold uppercase leading-[0.86] tracking-tight">
-              AI built your app.<br /><span className="text-hz">Our AI breaks it</span><br />before your users do.
+              <Decode text="AI built your app." delay={150} /><br /><Decode className="text-hz" text="Our AI breaks it" delay={650} /><br /><Decode text="before your users do." delay={1150} />
             </h1>
+            <div className="mt-6 flex items-center gap-3 border-l-2 border-bug bg-bg/60 py-2 pl-3 pr-4 font-mono text-[12.5px] backdrop-blur">
+              <span className="size-1.5 shrink-0 animate-blink bg-bug" /><span className="text-bug">PROVEN</span>
+              <Ticker lines={FOUND} className="text-ink/90" />
+            </div>
             <p className="mt-6 max-w-xl text-[17px] leading-relaxed text-ink/75">
               Paste a link. AI testers explore your app, try to break it the way real people would, and show you only the bugs they can prove.
             </p>
@@ -71,13 +86,13 @@ export default function LandingShell({ scene, concept }: { scene: ReactNode; con
                 <span className="bg-hz px-2 py-0.5 font-mono text-[12px] font-semibold text-black">{s.n}</span>
                 <span className="h-px w-16 bg-hz/50" />
               </div>
-              <h2 className="mt-5 font-display text-[clamp(40px,5vw,76px)] font-extrabold uppercase leading-[0.9] tracking-tight">{s.title}</h2>
+              <h2 className="mt-5 font-display text-[clamp(40px,5vw,76px)] font-extrabold uppercase leading-[0.9] tracking-tight"><Decode text={s.title} /></h2>
               <p className="mt-5 text-[17px] leading-relaxed text-ink/75">{s.text}</p>
               {i === STEPS.length - 1 && (
                 <div className="mt-10 border border-line2 bg-bg/70 p-5 backdrop-blur">
                   <div className="code">On our demo shop</div>
                   <div className="mt-2 flex items-end gap-6">
-                    <div className="reading text-6xl">12<span className="text-dim">/12</span></div>
+                    <div className="reading text-6xl"><CountUp to={13} /><span className="text-dim">/13</span></div>
                     <div className="pb-1 text-ink/75">hidden bugs caught,<br />zero false alarms</div>
                   </div>
                   <Link href="/app/missions/new" className="btn btn-hz mt-5 px-6 py-3.5 text-[13px]"><CrashMark size={18} /> Break my app</Link>
