@@ -5,8 +5,9 @@ import { PerformanceMonitor, Stars, useGLTF } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Label } from "./Label";
-import { progress, seg, twice } from "./progress";
+import { progress, seg, twice, useSceneVisible } from "./progress";
 
 /* The demo shop as a city: every page is a building, every link a street. */
 type B = { id: string; x: number; z: number; h: number; w?: number; api?: boolean; bug?: string };
@@ -69,6 +70,11 @@ function windows() {
   return WINDOWS;
 }
 const WARM = new THREE.Color(1, 0.82, 0.55);
+// plain parts share one material each, so the GPU switches state less often
+const PODIUM = new THREE.MeshStandardMaterial({ color: "#17181b", roughness: 0.8, metalness: 0.2 });
+const BAND = new THREE.MeshStandardMaterial({ color: "#26282d", roughness: 0.6, metalness: 0.5 });
+const CROWN = new THREE.MeshStandardMaterial({ color: "#1c1d21", roughness: 0.6, metalness: 0.4 });
+const MAST = new THREE.MeshStandardMaterial({ color: "#3a3a3a", metalness: 0.8, roughness: 0.3 });
 
 function Building({ b, i }: { b: B; i: number }) {
   const w = b.w ?? (b.api ? 0.9 : 1.25);
@@ -96,6 +102,9 @@ function Building({ b, i }: { b: B; i: number }) {
   const beacon = useRef<THREE.MeshBasicMaterial>(null!);
   const tall = b.h > 1.5 || !!b.bug;
   const outline = useMemo(() => new THREE.EdgesGeometry(box), [box]);
+  // all floor bands of a tower as one piece instead of one object per floor
+  const bands = useMemo(() => mergeGeometries(Array.from({ length: Math.max(1, Math.floor(b.h / 0.6)) }, (_, f) =>
+    new THREE.BoxGeometry(w + 0.03, 0.025, w + 0.03).translate(0, 0.6 * (f + 1), 0))), [b.h, w]);
   // a jagged crack down the two faces we look at
   const cracks = useMemo(() => {
     const pts: number[] = [];
@@ -156,31 +165,23 @@ function Building({ b, i }: { b: B; i: number }) {
     <group position={[b.x, 0, b.z]}>
       <group ref={group}>
         {/* podium */}
-        <mesh position={[0, 0.08, 0]}>
+        <mesh position={[0, 0.08, 0]} material={PODIUM}>
           <boxGeometry args={[w * 1.22, 0.16, w * 1.22]} />
-          <meshStandardMaterial color="#17181b" roughness={0.8} metalness={0.2} />
         </mesh>
         {/* tower: dark glass with lit windows */}
         <mesh geometry={box} position={[0, b.h / 2, 0]}>
           <meshStandardMaterial ref={glass} color="#0e1014" roughness={0.25} metalness={0.6} emissive="#ffffff" emissiveMap={lights} emissiveIntensity={0} />
         </mesh>
         {/* floor bands */}
-        {Array.from({ length: Math.max(1, Math.floor(b.h / 0.6)) }).map((_, f) => (
-          <mesh key={f} position={[0, 0.6 * (f + 1), 0]}>
-            <boxGeometry args={[w + 0.03, 0.025, w + 0.03]} />
-            <meshStandardMaterial color="#26282d" roughness={0.6} metalness={0.5} />
-          </mesh>
-        ))}
+        <mesh geometry={bands} material={BAND} />
         {/* roof crown, then a mast with a beacon on the taller ones */}
-        <mesh position={[0, b.h + 0.06, 0]}>
+        <mesh position={[0, b.h + 0.06, 0]} material={CROWN}>
           <boxGeometry args={[w * 0.72, 0.12, w * 0.72]} />
-          <meshStandardMaterial color="#1c1d21" roughness={0.6} metalness={0.4} />
         </mesh>
         {tall && (
           <>
-            <mesh position={[0, b.h + 0.42, 0]}>
+            <mesh position={[0, b.h + 0.42, 0]} material={MAST}>
               <cylinderGeometry args={[0.015, 0.025, 0.6, 6]} />
-              <meshStandardMaterial color="#3a3a3a" metalness={0.8} roughness={0.3} />
             </mesh>
             <mesh position={[0, b.h + 0.74, 0]}>
               <sphereGeometry args={[0.045, 10, 8]} />
@@ -326,10 +327,11 @@ function Camera() {
 }
 
 export default function CityScene() {
-  const [dpr, setDpr] = useState(1.25);
+  const [dpr, setDpr] = useState(1);
+  const visible = useSceneVisible();
   return (
-    <Canvas dpr={dpr} camera={{ position: [46, 52, 58], fov: 38, far: 400 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
-      <PerformanceMonitor onIncline={() => setDpr(1.5)} onDecline={() => setDpr(0.9)} />
+    <Canvas frameloop={visible ? "always" : "never"} dpr={dpr} camera={{ position: [46, 52, 58], fov: 38, far: 400 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+      <PerformanceMonitor onIncline={() => setDpr(1.25)} onDecline={() => setDpr(0.75)} />
       <color attach="background" args={["#0a0a0a"]} />
       <fog attach="fog" args={["#0a0a0a", 40, 150]} />
       <Stars radius={160} depth={40} count={1800} factor={3} saturation={0} fade speed={0.4} />
