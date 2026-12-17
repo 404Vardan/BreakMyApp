@@ -322,6 +322,8 @@ People scan the QR code, pick a nickname and try to break the shop while the AI 
 
 **DemoCampus.** Click **Use demo campus** on the New test page, or test `http://127.0.0.1:8000/campus/`.
 
+**What matters most.** On the New test page, say in plain words what you care about (e.g. "checkout must never overcharge"), or add `"focus": "..."` to the API request. Attacks on what you name run first; nothing is skipped.
+
 **Host the lab online**
 
 `deploy/Dockerfile` runs the backend, the agent's real Chrome and DemoKart in one container, listening on `$PORT`.
