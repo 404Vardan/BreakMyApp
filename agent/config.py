@@ -37,3 +37,6 @@ class Config:
     max_seconds: int = field(default_factory=lambda: _int("BMA_MAX_SECONDS", 240))
     headed: bool = field(default_factory=lambda: os.getenv("BMA_HEADED", "false").lower() in ("1", "true", "yes"))
     slow_mo: int = field(default_factory=lambda: _int("BMA_SLOW_MO", 0))
+
+# Every request the agent makes says it is BreakMyApp, so apps (and DemoKart's duel) can tell it apart.
+AGENT_HEADER = {"X-BreakMyApp-Agent": "1"}

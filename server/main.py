@@ -14,7 +14,7 @@ from agent.config import load_dotenv
 load_dotenv()
 
 from .db import DB  # noqa: E402  (.env must be read before the database path is)
-from .routes import artifacts, bugs, demo, missions, projects  # noqa: E402
+from .routes import artifacts, bugs, demo, duel, missions, projects  # noqa: E402
 from .runs import Runs  # noqa: E402
 
 app = FastAPI(title="BreakMyApp API", version="0.2.0")
@@ -27,7 +27,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_origin_regex=r"h
 app.state.db = DB()
 app.state.runs = Runs(app.state.db)
 
-for module in (missions, bugs, demo, artifacts, projects):
+for module in (missions, bugs, demo, artifacts, projects, duel):
     app.include_router(module.router)
 
 

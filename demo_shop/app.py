@@ -31,6 +31,8 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel
 
+from . import duel_monitor as duel
+
 FIXES_FILE = Path(__file__).with_name("fixes.json")
 BUG_IDS = [f"B{n:02d}" for n in range(1, 14)]
 
@@ -71,6 +73,49 @@ ACCOUNTS: list[dict] = []
 
 app = FastAPI(title="DemoKart API", version="2.0",
               description="A small shop with deliberately planted bugs, used to test BreakMyApp.")
+
+
+@app.middleware("http")
+async def duel_watch(request: Request, call_next):
+    """During a duel: rate-limit phones and note planted bugs that show up as crashes or missing pages."""
+    if duel.too_fast(request):
+        return Response("Slow down a little", status_code=429)
+    path = request.url.path
+    if request.method == "GET" and path == "/checkout" and not fixed("B09") and request.cookies.get("sid") \
+            and not SESSIONS.get(request.cookies["sid"], {}).get("cart"):
+        duel.hit(request, "B09")
+    response = await call_next(request)
+    if response.status_code >= 500:
+        if re.fullmatch(r"/api/products/[^/]+", path):
+            duel.hit(request, "B02")
+        elif path == "/api/cart":
+            duel.hit(request, "B10")
+        elif re.fullmatch(r"/products/\d+", path):
+            duel.hit(request, "B07")
+    elif response.status_code == 404 and path == "/deals":
+        duel.hit(request, "B03")
+    elif response.status_code == 404 and path == "/static/img/watch-hero.png":
+        duel.hit(request, "B12")
+    return response
+
+
+def observe(request: Request, view: dict) -> dict:
+    """During a duel: note planted bugs visible in a cart."""
+    if not duel.active():
+        return view
+    lines = view["items"]
+    if any(i["quantity"] < 1 for i in lines) or (isinstance(view["total"], (int, float)) and view["total"] < 0):
+        duel.hit(request, "B01")
+    if any(isinstance(view[k], str) for k in ("subtotal", "total")):
+        duel.hit(request, "B08")
+    if any(i["price"] != PRODUCTS[i["product_id"]]["price"] for i in lines):
+        duel.hit(request, "B11")
+    if len(view["coupons"]) > 1:
+        duel.hit(request, "B05")
+    sub = view["subtotal"]
+    if lines and view["delivery"] and isinstance(sub, (int, float)) and sub >= DELIVERY["free_above"]:
+        duel.hit(request, "B13")
+    return view
 
 
 @app.middleware("http")
@@ -188,12 +233,12 @@ async def add_to_cart(request: Request):
     line = sess["cart"].setdefault(pid, {"qty": 0, "price": price})
     line["qty"] += qty
     line["price"] = price
-    return cart_view(sess)
+    return observe(request, cart_view(sess))
 
 
 @app.get("/api/cart")
 def get_cart(request: Request):
-    return cart_view(session(request))
+    return observe(request, cart_view(session(request)))
 
 
 @app.post("/api/cart/coupon")
@@ -208,7 +253,7 @@ def apply_coupon(body: CouponIn, request: Request):
     if fixed("B05") and code in sess["coupons"]:
         raise HTTPException(409, "This coupon is already applied")
     sess["coupons"].append(code)  # BUG B05: no check for a coupon that's already applied
-    return cart_view(sess)
+    return observe(request, cart_view(sess))
 
 
 @app.post("/api/orders", status_code=201)
@@ -222,6 +267,8 @@ def place_order(body: OrderIn, request: Request):
     order = {"id": uuid.uuid4().hex[:8].upper(), "sid": request.state.sid, "name": body.name,
              "address": body.address, "phone": body.phone, "items": view["items"], "total": view["total"],
              "created": datetime.now().isoformat(timespec="seconds")}
+    if not fixed("B04") and any(o["sid"] == request.state.sid and o["items"] == order["items"] for o in ORDERS):
+        duel.hit(request, "B04")
     ORDERS.append(order)
     if fixed("B04"):
         sess["cart"], sess["coupons"] = {}, []
@@ -236,10 +283,12 @@ def list_orders(request: Request):
 
 
 @app.post("/api/signup", status_code=201)
-def signup(body: SignupIn):
+def signup(body: SignupIn, request: Request):
     if fixed("B06") and not (body.name.strip() and re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", body.email.strip())
                              and len(body.password) >= 8):
         raise HTTPException(422, "Enter your name, a valid email and a password of 8+ characters")
+    if not (body.name.strip() and body.email.strip() and body.password):
+        duel.hit(request, "B06")
     ACCOUNTS.append({"name": body.name, "email": body.email})  # BUG B06: empty fields are accepted
     return {"message": f"Welcome, {body.name}! Your account is ready."}
 
@@ -276,6 +325,35 @@ def demo_reset():
     ORDERS.clear()
     ACCOUNTS.clear()
     return demo_status()
+
+
+@app.post("/__demo/duel/start", include_in_schema=False)
+def duel_start(seconds: int = 60):
+    demo_reset()
+    return duel.start(max(10, min(seconds, 600)))
+
+
+@app.post("/__demo/duel/reset", include_in_schema=False)
+def duel_reset():
+    return duel.reset()
+
+
+@app.get("/__demo/duel", include_in_schema=False)
+def duel_state():
+    return duel.state()
+
+
+@app.get("/play", response_class=HTMLResponse, include_in_schema=False)
+def play(n: str | None = None):
+    """Duel entry page for phones: pick a nickname, then try to break the shop."""
+    if n and n.strip():
+        resp = HTMLResponse(f'<meta http-equiv="refresh" content="0;url=/">')
+        resp.set_cookie("nick", n.strip()[:20], samesite="lax")
+        return resp
+    return page("Join the duel", """<div class="hero"><h1>Can you break this shop before the AI does?</h1>
+<p>You have 60 seconds. Try anything: odd quantities, coupons, empty forms, double clicks.</p></div>
+<div class="card"><form method="get" action="/play" class="stack"><label for="n">Your nickname</label>
+<input id="n" name="n" maxlength="20" required placeholder="e.g. Priya"><button style="margin-top:14px">Start breaking</button></form></div>""")
 
 
 @app.get("/__demo/status", include_in_schema=False)
@@ -423,7 +501,7 @@ document.getElementById('post-review').onclick = async () => {{
 
 @app.get("/cart", response_class=HTMLResponse, include_in_schema=False)
 def cart_page(request: Request):
-    view = cart_view(session(request))
+    view = observe(request, cart_view(session(request)))
     if not view["items"]:
         return page("Cart", '<h1>Your cart</h1><div class="card">Your cart is empty. <a href="/products">Keep shopping</a></div>')
     return page("Cart", f"""<h1>Your cart</h1><div class="card">

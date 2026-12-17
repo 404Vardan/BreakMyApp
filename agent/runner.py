@@ -16,6 +16,7 @@ from playwright.sync_api import Browser, Page
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import TimeoutError as PlaywrightTimeout
 
+from .config import AGENT_HEADER
 from .policy import Policy
 from .util import path_of, route_template
 
@@ -85,7 +86,7 @@ def run_steps(browser: Browser, base_url: str, steps: list[dict], policy: Policy
               evidence: Callable[[Page, Outcome], bytes] | None = None, timeout_ms: int = 8000,
               trace_path: Path | None = None) -> Outcome:
     out = Outcome()
-    context = browser.new_context(viewport={"width": 1280, "height": 800})
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers=AGENT_HEADER)
     context.set_default_timeout(timeout_ms)
     if trace_path is not None:
         context.tracing.start(screenshots=True, snapshots=True)

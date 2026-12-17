@@ -15,6 +15,7 @@ from playwright.sync_api import Error as PlaywrightError
 
 from .events import Emitter
 from .models import AppModel, Attack, Violation
+from .config import AGENT_HEADER
 from .policy import Policy
 from .runner import IGNORED_CONSOLE, resolve
 from .util import path_of, route_template
@@ -133,7 +134,7 @@ class Scout:
         """Breadth-first crawl from starts. setup steps run first (e.g. put an item in the cart).
         revisit re-reads start pages already seen; record=False only runs the passive checks."""
         setup = setup or []
-        context = self.browser.new_context(viewport={"width": 1280, "height": 800})
+        context = self.browser.new_context(viewport={"width": 1280, "height": 800}, extra_http_headers=AGENT_HEADER)
         context.route("**/*", lambda route: route.continue_() if self.policy.allows(route.request.url)
                       else (self.policy.blocked.append({"url": route.request.url, "reason": "outside the allowed hosts"}),
                             route.abort("blockedbyclient")))
@@ -260,7 +261,7 @@ class Scout:
     # ------------------------------------------------------------ API description
 
     def read_api(self) -> None:
-        api = self.playwright.request.new_context()
+        api = self.playwright.request.new_context(extra_http_headers=AGENT_HEADER)
         try:
             spec, location = None, None
             for location in SPEC_LOCATIONS:
