@@ -24,6 +24,8 @@ RULES = {
                      "definition": "An image or file on the page is missing."},
     "BROKEN_VALUE": {"severity": "medium", "pack": "universal",
                      "definition": "The page shows NaN, undefined, null, Infinity or [object Object] to the user."},
+    "LEAKED_ERROR_DETAILS": {"severity": "high", "pack": "universal",
+                             "definition": "An error shows users internal details: a stack trace, a code file and line, or a raw database error."},
     "HTML_INJECTION": {"severity": "high", "pack": "universal",
                        "definition": "Text typed by a user is shown as live HTML."},
     # commerce
