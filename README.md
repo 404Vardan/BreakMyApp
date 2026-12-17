@@ -153,6 +153,12 @@ If the live lab can't be reached, the dashboard replays a real recorded test and
 </tr>
 </table>
 
+<div align="center">
+<img src="assets/readme/forensics.svg" alt="Prompt forensics: the prompt that wrote the bug, what it left out, and a fixed prompt" width="100%">
+<br><br>
+<img src="assets/readme/duel.svg" alt="Human vs AI duel scoreboard and extra check results" width="100%">
+</div>
+
 ## How it works
 
 <div align="center">
@@ -207,6 +213,10 @@ If the live lab can't be reached, the dashboard replays a real recorded test and
 ## Results
 
 BreakMyApp ships with **DemoKart**, a test shop with 13 planted real-world bugs, so results can be measured against a known answer key.
+
+<div align="center">
+<img src="assets/readme/results.svg" alt="13 of 13 planted bugs found, 0 false alarms" width="100%">
+</div>
 
 <div align="center">
 
