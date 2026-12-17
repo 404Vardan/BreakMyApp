@@ -77,6 +77,15 @@ def describe(attack: Attack, v: Violation) -> tuple[str, str, str]:
     typed = f'{describe_value(value)} in "{label}"' if label is not None and value is not None else None
     case = m.get("case")
 
+    if v.rule == "PROMISE_BROKEN":
+        page = "the home page" if d.get("promise_page") == "/" else d.get("promise_page")
+        if d.get("kind") == "free_delivery":
+            return (f"Free delivery above ₹{d['threshold']:,} isn't honoured",
+                    f"Your site says “{d['promise']}” ({page}), so an order of ₹{d['threshold']:,} or more has no delivery fee.",
+                    f"An order of ₹{d['subtotal']:,.0f} was charged ₹{d['fee']:,.0f} delivery.")
+        return (f"The limit of {d.get('limit')} per order isn't enforced",
+                f"Your site says “{d['promise']}” ({page}), so larger quantities are refused.",
+                f"{d.get('quantity'):.0f} of one item were accepted.")
     if v.rule == "NEG_MONEY":
         title = f'{label} accepts {describe_value(value)}, so the total goes negative' if typed \
             else f"A negative amount appears on {v.location}"
@@ -152,7 +161,8 @@ def endpoint_of(attack: Attack, v: Violation, network: list[dict]) -> str | None
     if attack.persona == "api":
         return attack.target
     writes = [c for c in network if c["method"] in ("POST", "PUT", "PATCH", "DELETE")]
-    return f"{writes[0]['method']} {writes[0]['path']}" if writes else None
+    # the attacking call comes last; earlier writes are setup (for example adding an item to the cart)
+    return f"{writes[-1]['method']} {writes[-1]['path']}" if writes else None
 
 
 def bug_record(n: int, mission_id: str, attack: Attack, verdict, occurrences: int, bug_dir: Path,

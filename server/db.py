@@ -5,6 +5,7 @@ so every access goes through one lock-guarded connection.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sqlite3
@@ -36,13 +37,16 @@ CREATE TABLE IF NOT EXISTS bugs (
   impact TEXT, fix_prompt TEXT, explanation TEXT, signature TEXT, occurrences INTEGER, created_at TEXT,
   retest_status TEXT, record TEXT
 );
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY, path TEXT UNIQUE, connected_at TEXT, risk TEXT
+);
 CREATE TABLE IF NOT EXISTS retests (
   id INTEGER PRIMARY KEY AUTOINCREMENT, bug_id TEXT, started_at TEXT, finished_at TEXT, result TEXT,
   runs TEXT, evidence TEXT
 );
 """
 
-JSON_FIELDS = {"personas", "budget", "health", "counts", "untested", "stats", "payload", "meta", "steps",
+JSON_FIELDS = {"risk", "personas", "budget", "health", "counts", "untested", "stats", "payload", "meta", "steps",
                "evidence", "record", "runs"}
 
 
@@ -58,6 +62,8 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         with self.lock:
             self.conn.executescript(SCHEMA)
+            if "project_id" not in {r[1] for r in self.conn.execute("PRAGMA table_info(missions)")}:
+                self.conn.execute("ALTER TABLE missions ADD COLUMN project_id TEXT")
             # Missions left running by a server that stopped can never finish.
             self.conn.execute("UPDATE missions SET status='failed', error='server restarted' "
                               "WHERE status NOT IN ('completed','cancelled','failed')")
@@ -181,6 +187,17 @@ class DB:
             params += [status, status]
         order = "CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END"
         return self.all(sql + f" ORDER BY mission_id DESC, {order}, created_at", tuple(params))
+
+    def project(self, project_id: str) -> dict | None:
+        return self.one("SELECT * FROM projects WHERE id=?", (project_id,))
+
+    def save_project(self, path: str, risk: dict) -> str:
+        existing = self.one("SELECT id FROM projects WHERE path=?", (path,))
+        pid = existing["id"] if existing else "p_" + hashlib.sha1(path.encode()).hexdigest()[:10]
+        self.execute("INSERT INTO projects (id, path, connected_at, risk) VALUES (?,?,?,?) ON CONFLICT (path) "
+                     "DO UPDATE SET connected_at=excluded.connected_at, risk=excluded.risk",
+                     (pid, path, now(), json.dumps(risk)))
+        return pid
 
     def bug(self, uid: str) -> dict | None:
         return self.one("SELECT * FROM bugs WHERE id=?", (uid,))

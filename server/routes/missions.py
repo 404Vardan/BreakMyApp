@@ -1,6 +1,8 @@
 """Missions: start, list, read, cancel, live events, map, latest frame, re-test all."""
 from __future__ import annotations
 
+import json
+
 import asyncio
 from collections.abc import AsyncIterable
 from typing import Annotated
@@ -28,6 +30,7 @@ class MissionIn(BaseModel):
     personas: list[str] | None = None
     budget: Budget = Budget()
     owner_confirmed: bool = False
+    project_id: str | None = None
 
 
 def _get(request: Request, mission_id: str) -> dict:
@@ -46,7 +49,8 @@ def start(body: MissionIn, request: Request) -> dict:
     if not body.owner_confirmed:
         raise HTTPException(422, "Confirm that you own this app or have permission to test it")
     mission_id = request.app.state.runs.start_mission(body.target_url, body.mission_type, body.personas,
-                                                      body.budget.model_dump(), body.owner_confirmed)
+                                                      body.budget.model_dump(), body.owner_confirmed,
+                                                      project_id=body.project_id)
     return {"id": mission_id, "status": "queued"}
 
 
@@ -81,6 +85,17 @@ def cancel(mission_id: str, request: Request) -> dict:
 def app_map(mission_id: str, request: Request) -> dict:
     _get(request, mission_id)
     return request.app.state.db.map(mission_id)
+
+
+@router.get("/{mission_id}/promises")
+def promises(mission_id: str, request: Request) -> dict:
+    """Promises found on the app's pages and whether the app kept them (Promise Checker)."""
+    _get(request, mission_id)
+    path = request.app.state.runs.mission_dir(mission_id) / "report.json"
+    if not path.exists():
+        return {"available": False, "promises": []}
+    report = json.loads(path.read_text(encoding="utf-8"))
+    return {"available": "promises" in report, "promises": report.get("promises", [])}
 
 
 @router.get("/{mission_id}/frames/latest")

@@ -104,7 +104,7 @@ class Runs:
     # ------------------------------------------------------------ missions
 
     def start_mission(self, target: str, mission_type: str, personas: list[str] | None, budget: dict,
-                      owner_confirmed: bool) -> str:
+                      owner_confirmed: bool, project_id: str | None = None) -> str:
         mission_id = new_mission_id()
         while self.db.mission(mission_id):
             mission_id += "x"
@@ -118,8 +118,12 @@ class Runs:
                                 "max_seconds": config.max_seconds}, demo)
         sinks, frame = self._sinks(mission_id)
         emitter = Emitter(sinks, frame_sink=frame, frame_interval=0.5)
+        project = self.db.project(project_id) if project_id else None
+        if project:
+            self.db.update_mission(mission_id, project_id=project_id)
         mission = Mission(target, mission_type, personas, owner_confirmed=owner_confirmed, config=config,
-                          emitter=emitter, mission_id=mission_id)
+                          emitter=emitter, mission_id=mission_id,
+                          priority_routes=(project["risk"] or {}).get("risky_routes") if project else None)
         self.active[mission_id] = mission
         threading.Thread(target=self._run_mission, args=(mission, demo), daemon=True).start()
         return mission_id
