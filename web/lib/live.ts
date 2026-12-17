@@ -37,7 +37,7 @@ export function useLiveEvents(missionId: string | null, onEvent: (e: LiveEvent) 
     };
     const types = ["mission.state", "scout.node", "scout.edge", "scout.node.status", "step", "frame", "attack.start",
       "suspect", "verify.start", "verify", "bug.confirmed", "bug.suspected", "bug.discarded", "health", "retest.start",
-      "retest", "retest.result", "retest.completed", "retest.failed", "retest.saved", "mission.done", "scoreboard",
+      "retest", "retest.result", "retest.completed", "retest.failed", "retest.saved", "mission.done", "scoreboard", "promise.found", "lab.result",
       "automation_error", "environment_issue"];
     types.forEach((t) => source.addEventListener(t, receive));
     source.onopen = () => setConnected(true);

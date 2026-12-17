@@ -31,6 +31,7 @@ class MissionIn(BaseModel):
     budget: Budget = Budget()
     owner_confirmed: bool = False
     project_id: str | None = None
+    labs: list[str] = []
 
 
 def _get(request: Request, mission_id: str) -> dict:
@@ -44,13 +45,14 @@ def _get(request: Request, mission_id: str) -> dict:
 def start(body: MissionIn, request: Request) -> dict:
     if body.mission_type not in MISSIONS:
         raise HTTPException(422, f"mission_type must be one of {', '.join(MISSIONS)}")
-    if body.personas and not set(body.personas) <= set(PERSONALITIES):
-        raise HTTPException(422, f"personas must be from {', '.join(PERSONALITIES)}")
+    allowed = [*PERSONALITIES, "promise"]
+    if body.personas and not set(body.personas) <= set(allowed):
+        raise HTTPException(422, f"personas must be from {', '.join(allowed)}")
     if not body.owner_confirmed:
         raise HTTPException(422, "Confirm that you own this app or have permission to test it")
     mission_id = request.app.state.runs.start_mission(body.target_url, body.mission_type, body.personas,
                                                       body.budget.model_dump(), body.owner_confirmed,
-                                                      project_id=body.project_id)
+                                                      project_id=body.project_id, labs=body.labs)
     return {"id": mission_id, "status": "queued"}
 
 
@@ -96,6 +98,15 @@ def promises(mission_id: str, request: Request) -> dict:
         return {"available": False, "promises": []}
     report = json.loads(path.read_text(encoding="utf-8"))
     return {"available": "promises" in report, "promises": report.get("promises", [])}
+
+
+@router.get("/{mission_id}/labs")
+def labs(mission_id: str, request: Request) -> dict:
+    """Results of the extra checks (phones, slow internet, accessibility, speed, security basics)."""
+    _get(request, mission_id)
+    path = request.app.state.runs.mission_dir(mission_id) / "report.json"
+    report = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    return {"labs": report.get("labs", [])}
 
 
 @router.get("/{mission_id}/frames/latest")

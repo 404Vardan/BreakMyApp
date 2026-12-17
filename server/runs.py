@@ -104,7 +104,7 @@ class Runs:
     # ------------------------------------------------------------ missions
 
     def start_mission(self, target: str, mission_type: str, personas: list[str] | None, budget: dict,
-                      owner_confirmed: bool, project_id: str | None = None) -> str:
+                      owner_confirmed: bool, project_id: str | None = None, labs: list[str] | None = None) -> str:
         mission_id = new_mission_id()
         while self.db.mission(mission_id):
             mission_id += "x"
@@ -123,7 +123,8 @@ class Runs:
             self.db.update_mission(mission_id, project_id=project_id)
         mission = Mission(target, mission_type, personas, owner_confirmed=owner_confirmed, config=config,
                           emitter=emitter, mission_id=mission_id,
-                          priority_routes=(project["risk"] or {}).get("risky_routes") if project else None)
+                          priority_routes=(project["risk"] or {}).get("risky_routes") if project else None,
+                          labs=labs)
         self.active[mission_id] = mission
         threading.Thread(target=self._run_mission, args=(mission, demo), daemon=True).start()
         return mission_id

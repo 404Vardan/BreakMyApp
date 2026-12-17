@@ -41,10 +41,12 @@ def new_mission_id() -> str:
 class Mission:
     def __init__(self, target_url: str, mission_type: str = "full", personas: list[str] | None = None, *,
                  owner_confirmed: bool = False, config: Config | None = None, emitter: Emitter | None = None,
-                 mission_id: str | None = None, priority_routes: list[str] | None = None):
+                 mission_id: str | None = None, priority_routes: list[str] | None = None,
+                 labs: list[str] | None = None):
         self.target = target_url.rstrip("/") + "/"
         self.mission_type = mission_type if mission_type in attacks.MISSIONS else "full"
         self.personas = personas
+        self.labs = labs or []                         # extra checks to run after the main test
         self.priority_routes = priority_routes or []   # routes built from vague prompts (Prompt Forensics)
         self.config = config or Config()
         self.emitter = emitter or Emitter()
@@ -254,7 +256,18 @@ class Mission:
                 errors.append({"rule": rule, "location": location, "kind": verdict.status, "error": verdict.error})
                 self.emitter.emit(verdict.status, rule=rule, location=location, error=verdict.error)
 
-        # 4. report
+        # 4. extra checks (labs): measurements listed apart from proven bugs
+        lab_results = []
+        if self.labs and not self.cancel_event.is_set():
+            from .labs import run_labs
+            self.set_state("extra checks")
+            lab_results = run_labs(browser, self.target, model.pages, self.policy, self.labs,
+                                   say=lambda s: self.emitter.say(s, persona="scout", kind="info"))
+            for r in lab_results:
+                self.emitter.emit("lab.result", id=r["id"], name=r["name"], summary=r["summary"],
+                                  findings=len([f for f in r["findings"] if f["severity"] != "info"]))
+
+        # 5. report
         self.set_state("reporting")
         bugs = sort_bugs(bugs)
         for p in promises:
@@ -279,6 +292,7 @@ class Mission:
                        "errors": len(errors)},
             "rule_context": ctx,
             "promises": promises,
+            "labs": lab_results,
             "map": {"nodes": list(model.nodes.values()), "edges": list(model.edges.values())},
             "elapsed_seconds": round(self.policy.elapsed, 1),
         }

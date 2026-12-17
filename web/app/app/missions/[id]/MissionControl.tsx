@@ -128,7 +128,7 @@ export default function MissionControl() {
   const persona = running ? PERSONAS[caption?.persona ?? "scout"] ?? PERSONAS.scout : PERSONAS.verifier;
   const open = bugs.filter((b) => bugState(b) === "broken").length;
   const fixedCount = bugs.filter((b) => bugState(b) === "fixed").length;
-  const stage = mission.status === "completed" ? STATES.length : STATES.indexOf(mission.status);
+  const stage = mission.status === "completed" ? STATES.length : STATES.indexOf(mission.status === "extra checks" ? "reporting" : mission.status);
 
   return (
     <div className="-mx-4 -mb-3 flex h-[calc(100vh-6rem)] flex-col gap-3">
