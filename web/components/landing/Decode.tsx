@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const GLYPHS = "█▓▒░<>/\\[]{}#$%&*+=?01ABCDEFX";
+const GLYPHS = "ABCDEFGHKMNPRSTUVWXYZ";
 
 /**
  * Text that decodes itself: characters scramble through glyphs and lock in left to right
  * when the text scrolls into view. Screen readers get the real text straight away.
  */
-export function Decode({ text, className, delay = 0, speed = 28, once = true }: {
+export function Decode({ text, className, delay = 0, speed = 16, once = true }: {
   text: string; className?: string; delay?: number; speed?: number; once?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -24,9 +24,9 @@ export function Decode({ text, className, delay = 0, speed = 28, once = true }: 
       start = setTimeout(() => {
         timer = setInterval(() => {
           frame += 1;
-          const locked = Math.floor(frame / 2);
+          const locked = frame * Math.max(1, Math.round(text.length / 40));
           setShown(text.split("").map((ch, i) => (ch === " " || i < locked ? ch
-            : i < locked + 10 ? GLYPHS[(i * 7 + frame * 3) % GLYPHS.length] : "\u00a0")).join(""));
+            : i < locked + 2 ? GLYPHS[(i * 7 + frame * 3) % GLYPHS.length] : "\u00a0")).join(""));
           if (locked >= text.length) clearInterval(timer);
         }, speed);
       }, delay);

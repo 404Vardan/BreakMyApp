@@ -48,6 +48,28 @@ function Progress() {
   return null;
 }
 
+/** One shared window pattern (4×4 windows, some lit) used as the facade's light map. */
+let WINDOWS: THREE.CanvasTexture | null = null;
+function windows() {
+  if (WINDOWS) return WINDOWS;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d")!;
+  const rnd = seeded(11);
+  g.fillStyle = "#000"; g.fillRect(0, 0, 128, 128);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const on = rnd() < 0.62, v = 150 + rnd() * 105;
+    g.fillStyle = on ? `rgb(${v | 0},${(v * 0.92) | 0},${(v * 0.8) | 0})` : "#0c0d10";
+    g.fillRect(x * 16 + 3, y * 16 + 4, 10, 9);
+  }
+  WINDOWS = new THREE.CanvasTexture(c);
+  WINDOWS.wrapS = WINDOWS.wrapT = THREE.RepeatWrapping;
+  WINDOWS.colorSpace = THREE.SRGBColorSpace;
+  WINDOWS.anisotropy = 4;
+  return WINDOWS;
+}
+const WARM = new THREE.Color(1, 0.82, 0.55);
+
 function Building({ b, i }: { b: B; i: number }) {
   const w = b.w ?? (b.api ? 0.9 : 1.25);
   const group = useRef<THREE.Group>(null!);
@@ -64,6 +86,15 @@ function Building({ b, i }: { b: B; i: number }) {
   const k = BUGGY.indexOf(b);
 
   const box = useMemo(() => new THREE.BoxGeometry(w, b.h, w), [w, b.h]);
+  const lights = useMemo(() => {
+    const t = windows().clone();
+    t.repeat.set(Math.max(1, Math.round(w * 2.4)) / 2, Math.max(1, Math.round(b.h * 2.4)) / 2);
+    t.offset.set((i * 0.37) % 1, (i * 0.61) % 1);
+    t.needsUpdate = true;
+    return t;
+  }, [w, b.h, i]);
+  const beacon = useRef<THREE.MeshBasicMaterial>(null!);
+  const tall = b.h > 1.5 || !!b.bug;
   const outline = useMemo(() => new THREE.EdgesGeometry(box), [box]);
   // a jagged crack down the two faces we look at
   const cracks = useMemo(() => {
@@ -94,8 +125,14 @@ function Building({ b, i }: { b: B; i: number }) {
     tmp.copy(DIM).lerp(WHITE, seen);
     if (b.bug) tmp.lerp(RED, Math.min(1, hurt * (0.75 + pulse))).lerp(GREEN, fix);
     edges.current.color.copy(tmp);
-    glass.current.emissive.copy(b.bug && hurt > 0.05 ? RED : b.bug && fix > 0.05 ? GREEN : WHITE);
-    glass.current.emissiveIntensity = b.bug ? 0.02 + hurt * (0.08 + pulse * 0.25) + fix * 0.05 : 0.015 * seen;
+    // windows: warm lights normally, emergency red while broken, green once fixed
+    glass.current.emissive.copy(WARM);
+    if (b.bug) glass.current.emissive.lerp(RED, Math.min(1, hurt * 1.2)).lerp(GREEN, fix);
+    glass.current.emissiveIntensity = 0.15 + 0.75 * seen + (b.bug ? hurt * (0.4 + pulse * 0.8) + fix * 0.3 : 0);
+    if (tall && beacon.current) {
+      const blink = Math.sin(state.clock.elapsedTime * (b.bug && hurt > 0.1 ? 9 : 2.5) + i) > 0.2 ? 1 : 0.15;
+      beacon.current.color.copy(b.bug && hurt > 0.05 ? RED : b.bug && fix > 0.05 ? GREEN : WARM).multiplyScalar(blink * (b.bug ? 1.4 : 0.9));
+    }
 
     if (b.bug) {
       const n = crack.current.geometry.attributes.position.count;
@@ -118,9 +155,39 @@ function Building({ b, i }: { b: B; i: number }) {
   return (
     <group position={[b.x, 0, b.z]}>
       <group ref={group}>
-        <mesh geometry={box} position={[0, b.h / 2, 0]} castShadow>
-          <meshStandardMaterial ref={glass} color="#101010" roughness={0.55} metalness={0.3} emissive="#ffffff" emissiveIntensity={0} />
+        {/* podium */}
+        <mesh position={[0, 0.08, 0]}>
+          <boxGeometry args={[w * 1.22, 0.16, w * 1.22]} />
+          <meshStandardMaterial color="#17181b" roughness={0.8} metalness={0.2} />
         </mesh>
+        {/* tower: dark glass with lit windows */}
+        <mesh geometry={box} position={[0, b.h / 2, 0]}>
+          <meshStandardMaterial ref={glass} color="#0e1014" roughness={0.25} metalness={0.6} emissive="#ffffff" emissiveMap={lights} emissiveIntensity={0} />
+        </mesh>
+        {/* floor bands */}
+        {Array.from({ length: Math.max(1, Math.floor(b.h / 0.6)) }).map((_, f) => (
+          <mesh key={f} position={[0, 0.6 * (f + 1), 0]}>
+            <boxGeometry args={[w + 0.03, 0.025, w + 0.03]} />
+            <meshStandardMaterial color="#26282d" roughness={0.6} metalness={0.5} />
+          </mesh>
+        ))}
+        {/* roof crown, then a mast with a beacon on the taller ones */}
+        <mesh position={[0, b.h + 0.06, 0]}>
+          <boxGeometry args={[w * 0.72, 0.12, w * 0.72]} />
+          <meshStandardMaterial color="#1c1d21" roughness={0.6} metalness={0.4} />
+        </mesh>
+        {tall && (
+          <>
+            <mesh position={[0, b.h + 0.42, 0]}>
+              <cylinderGeometry args={[0.015, 0.025, 0.6, 6]} />
+              <meshStandardMaterial color="#3a3a3a" metalness={0.8} roughness={0.3} />
+            </mesh>
+            <mesh position={[0, b.h + 0.74, 0]}>
+              <sphereGeometry args={[0.045, 10, 8]} />
+              <meshBasicMaterial ref={beacon} toneMapped={false} />
+            </mesh>
+          </>
+        )}
         <lineSegments geometry={outline} position={[0, b.h / 2, 0]}>
           <lineBasicMaterial ref={edges} toneMapped={false} />
         </lineSegments>
@@ -259,10 +326,10 @@ function Camera() {
 }
 
 export default function CityScene() {
-  const [dpr, setDpr] = useState(1.5);
+  const [dpr, setDpr] = useState(1.25);
   return (
-    <Canvas dpr={dpr} camera={{ position: [46, 52, 58], fov: 38, far: 400 }} gl={{ antialias: true, powerPreference: "high-performance" }}>
-      <PerformanceMonitor onIncline={() => setDpr(2)} onDecline={() => setDpr(1)} />
+    <Canvas dpr={dpr} camera={{ position: [46, 52, 58], fov: 38, far: 400 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}>
+      <PerformanceMonitor onIncline={() => setDpr(1.5)} onDecline={() => setDpr(0.9)} />
       <color attach="background" args={["#0a0a0a"]} />
       <fog attach="fog" args={["#0a0a0a", 40, 150]} />
       <Stars radius={160} depth={40} count={1800} factor={3} saturation={0} fade speed={0.4} />
@@ -288,7 +355,7 @@ export default function CityScene() {
       <Dummy route={["/", "/cart", "api/cart"]} colour="#8fa2ff" delay={0.01} />
       <Dummy route={["/", "/deals"]} colour="#f2f0e6" delay={0.03} />
 
-      <EffectComposer>
+      <EffectComposer multisampling={2}>
         <Bloom mipmapBlur luminanceThreshold={1} intensity={1.1} />
         <Vignette offset={0.25} darkness={0.75} />
       </EffectComposer>

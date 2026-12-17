@@ -459,11 +459,11 @@ function Camera() {
 }
 
 export default function XrayScene() {
-  const [dpr, setDpr] = useState(1.5);
+  const [dpr, setDpr] = useState(1.25);
   return (
-    <Canvas dpr={dpr} camera={{ position: [-4.2, 7.4, 9.6], fov: 40 }} gl={{ antialias: true, powerPreference: "high-performance" }}
+    <Canvas dpr={dpr} camera={{ position: [-4.2, 7.4, 9.6], fov: 40 }} gl={{ antialias: false, powerPreference: "high-performance", stencil: false }}
       onCreated={({ gl }) => { gl.localClippingEnabled = true; }}>
-      <PerformanceMonitor onIncline={() => setDpr(2)} onDecline={() => setDpr(1)} />
+      <PerformanceMonitor onIncline={() => setDpr(1.5)} onDecline={() => setDpr(0.9)} />
       <color attach="background" args={["#0a0a0a"]} />
       <fog attach="fog" args={["#0a0a0a", 10, 24]} />
       <ambientLight intensity={0.4} />
@@ -480,7 +480,7 @@ export default function XrayScene() {
       <Scanner />
       <Page />
       <Layers />
-      <EffectComposer>
+      <EffectComposer multisampling={2}>
         <Bloom mipmapBlur luminanceThreshold={1} intensity={1.15} />
         <Vignette offset={0.25} darkness={0.75} />
       </EffectComposer>
