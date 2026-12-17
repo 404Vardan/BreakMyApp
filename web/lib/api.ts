@@ -1,6 +1,6 @@
 // Talks to the BreakMyApp backend (port 8100, or the hosted lab). Every number on screen comes from here.
 // If the backend can't be reached, reads fall back to a real recorded run (see recorded.ts).
-import { isRecorded, recordedArtifact, recordedFrame, recordedGet, RecordedReadOnly, setRecorded } from "./recorded";
+import { isRecorded, liveSeen, markLive, recordedArtifact, recordedFrame, recordedGet, RecordedReadOnly, setRecorded } from "./recorded";
 
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8100";
 export const DEMO_URL = process.env.NEXT_PUBLIC_DEMO_URL ?? "http://127.0.0.1:8000";
@@ -78,6 +78,24 @@ export type Scoreboard = {
   missed?: string[];
 };
 
+export type BirthPrompt = {
+  bug_id: string; rule: string; confidence: "Exact match" | "Likely" | "Not found"; source: string | null;
+  code: { file: string; start: number; end: number } | null; prompt: string | null; at: string | null;
+  said: string[]; missing: string[]; patched: string | null;
+};
+export type Vaccine = { file: string; why: string; exists: boolean; sentence: string | null; line: string | null;
+  preview: string | null; already: boolean; added?: boolean };
+export type Promise_ = { id: string; kind: string; value: number; quote: string; page: string; testable: boolean;
+  status: "found" | "kept" | "broken" | "untested"; reason?: string; bug_id?: string | null; contract?: string };
+export type ProjectRisk = { id: string; path: string; prompts: number; with_edits: number; has_history?: boolean; has_git?: boolean;
+  risky: { prompt: string; at: string; topics: string[]; files: string[]; routes: string[] }[];
+  health: { topic: string; prompts: number; unguarded: number; line: string }[]; risky_routes: string[] };
+export type LabResult = { id: string; name: string; summary: string; error?: boolean; pages: string[];
+  findings: { severity: "high" | "medium" | "low" | "info"; page: string; what: string; detail: string }[] };
+export type DuelState = { id: string | null; running: boolean; seconds_left: number; join_url: string; mission_id: string | null;
+  events: { side: "human" | "ai"; bug: string; nickname: string; at: number }[];
+  score: { human: number; ai: number }; planted: Record<string, string> };
+
 export type LiveEvent = { id: number; type: string; seq?: number; payload: Record<string, unknown>; at?: string };
 
 export class ApiError extends Error {}
@@ -90,9 +108,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
   let res: Response;
   try {
-    res = await fetch(`${API}${path}`, { cache: "no-store", signal: AbortSignal.timeout(write ? 30000 : 8000), ...init });
-  } catch {
-    if (!write) {
+    res = await fetch(`${API}${path}`, { cache: "no-store", signal: AbortSignal.timeout(write ? 60000 : 30000), ...init });
+  } catch (e) {
+    if (e instanceof DOMException && e.name === "TimeoutError") throw new ApiError("The lab is taking too long to answer. Try again in a moment.");
+    // Fall back to the recording only if the live lab never answered in this tab; a short outage
+    // later (a restart) shows the normal error instead of quietly switching to old data.
+    if (!write && !liveSeen()) {
       try {
         const data = (await recordedGet(path)) as T;
         setRecorded(true);
@@ -101,6 +122,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new ApiError("Backend not reachable. Start it with: uvicorn server.main:app --port 8100");
   }
+  markLive();
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(typeof data.detail === "string" ? data.detail : `Request failed (${res.status})`);
   return data as T;
@@ -123,7 +145,19 @@ export const api = {
     personas: string[];
     owner_confirmed: boolean;
     budget: Record<string, number | undefined>;
+    project_id?: string | null;
+    labs?: string[];
   }) => post<{ id: string }>("/api/missions", body),
+  connectProject: (path: string) => post<{ id: string; path: string; prompts: number; risky: number; has_history: boolean; has_git: boolean }>("/api/projects/connect", { path }),
+  promptRisk: (id: string) => call<ProjectRisk>(`/api/projects/${id}/prompt-risk`),
+  birthPrompt: (uid: string) => call<BirthPrompt>(`/api/bugs/${uid}/birth-prompt`),
+  vaccine: (uid: string) => call<Vaccine>(`/api/bugs/${uid}/vaccine`),
+  applyVaccine: (uid: string) => post<Vaccine>(`/api/bugs/${uid}/vaccine/apply`),
+  promises: (id: string) => call<{ available: boolean; promises: Promise_[] }>(`/api/missions/${id}/promises`),
+  labs: (id: string) => call<{ labs: LabResult[] }>(`/api/missions/${id}/labs`),
+  duelState: () => call<DuelState>("/api/duel/state"),
+  duelStart: (seconds: number) => post<DuelState>("/api/duel/start", { seconds }),
+  duelReset: () => post("/api/duel/reset"),
   cancel: (id: string) => post(`/api/missions/${id}/cancel`),
   retestAll: (id: string) => post(`/api/missions/${id}/retest-all`),
   retest: (uid: string) => post(`/api/bugs/${uid}/retest`),
@@ -133,6 +167,14 @@ export const api = {
 
 export const artifact = (path: string | null | undefined) =>
   path ? (isRecorded() ? recordedArtifact(path) : `${API}/api/artifacts/${path}`) : null;
+/** A bug's reel (16:9 or 9:16). In a recorded run it comes from the recording, if one was exported. */
+export const reelUrl = (b: Bug, format: "16x9" | "9x16") => {
+  if (isRecorded()) {
+    const dir = (b.evidence.screenshot ?? b.evidence.trace ?? "").split("/").slice(0, -1).join("/");
+    return dir ? `/recorded/artifacts/${dir}/reel_${format}.mp4` : null;
+  }
+  return `${API}/api/bugs/${b.uid}/reel?format=${format}`;
+};
 export const frameUrl = (id: string, n: number) =>
   isRecorded() ? recordedFrame(n) : `${API}/api/missions/${id}/frames/latest?n=${n}`;
 

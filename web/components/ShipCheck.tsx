@@ -5,6 +5,8 @@ import { useLoad } from "@/lib/useLoad";
 import { SectionLabel } from "./brand";
 import { Empty, ErrorBox, HealthBar, HealthReading, Loading, runCode } from "./ui";
 import { Untested } from "./Untested";
+import Promises from "@/components/Promises";
+import Labs from "@/components/Labs";
 
 const SEVERITIES = ["critical", "high", "medium", "low"] as const;
 const WEIGHT = { critical: 25, high: 10, medium: 5, low: 2 };
@@ -83,6 +85,8 @@ export default function ShipCheck({ missionId }: { missionId: string }) {
         </div>
       </section>
       <div className="mt-4"><Untested items={m.untested} n="02" /></div>
+      <div className="mt-4"><Promises missionId={m.id} n="03" /></div>
+      <div className="mt-4"><Labs missionId={m.id} n="04" /></div>
     </div>
   );
 }

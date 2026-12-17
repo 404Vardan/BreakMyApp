@@ -10,6 +10,7 @@ import { useLoad } from "@/lib/useLoad";
 import { RULES } from "@/lib/rules";
 import { byPlace, moduleHref } from "@/content/modules";
 import { CrashMark, SectionLabel } from "@/components/brand";
+import { BugExtraButtons, BugExtraPanel } from "@/components/BugExtras";
 import { Dummy, ErrorBox, Loading, Proof, runCode, SeverityBadge, Verdict } from "@/components/ui";
 
 export default function BugDetail() {
@@ -22,6 +23,7 @@ export default function BugDetail() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [since, setSince] = useState(0);
+  const [extra, setExtra] = useState<"prompt" | "vaccine" | "reel" | null>(null);
 
   // follow this bug's re-test live
   useLiveEvents(running && bug.data ? bug.data.mission_id : null, (e) => {
@@ -85,7 +87,8 @@ export default function BugDetail() {
             </button>
           ) : null}
           {artifact(b.evidence.trace) && <a className="btn" href={artifact(b.evidence.trace)!} download><Download className="size-3.5" /> Recording (for developers)</a>}
-          {byPlace("bug").map((m) => (
+          <BugExtraButtons open={extra} setOpen={setExtra} />
+          {byPlace("bug").filter((m) => m.status !== "live").map((m) => (
             <Link key={m.id} href={moduleHref(m)} title={m.blurb} className="btn border-dashed text-dim">
               {m.name} <span className="font-mono text-[9px] tracking-widest text-faint">SOON</span>
             </Link>
@@ -94,6 +97,7 @@ export default function BugDetail() {
         </div>
       </header>
       {error && <div className="mt-3"><ErrorBox message={error} /></div>}
+      <BugExtraPanel bug={b} open={extra} />
 
       <div className="mt-4 grid border border-line md:grid-cols-2">
         <div className="bg-panel p-5 md:border-r md:border-line">

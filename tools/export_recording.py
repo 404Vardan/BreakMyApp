@@ -48,6 +48,8 @@ def main() -> None:
         "bugs": bugs,
         "bug_details": details,
         "scoreboard": get("/api/scoreboard"),
+        "promises": get(f"/api/missions/{mission_id}/promises").get("promises", []),
+        "labs": get(f"/api/missions/{mission_id}/labs").get("labs", []),
     }
 
     if OUT.exists():
@@ -56,7 +58,15 @@ def main() -> None:
 
     # screenshots the bug pages show (traces stay out: too large for a website)
     for bug in details.values():
-        for path in [bug["evidence"].get("screenshot"), (bug.get("retest") or {}).get("screenshot")]:
+        shot = bug["evidence"].get("screenshot") or ""
+        anchor = shot or bug["evidence"].get("trace") or ""
+        reels = [Path(anchor).parent.as_posix() + f"/reel_{f}.mp4" for f in ("16x9", "9x16")] if anchor else []
+        for f in ("16x9", "9x16"):   # make the reels now so the recording can show them
+            try:
+                urllib.request.urlopen(f"{API}/api/bugs/{bug['uid']}/reel?format={f}", timeout=120).read()
+            except Exception:
+                pass
+        for path in [shot, (bug.get("retest") or {}).get("screenshot"), *reels]:
             if path and (ARTIFACTS / path).exists():
                 dest = OUT / "artifacts" / path
                 dest.parent.mkdir(parents=True, exist_ok=True)

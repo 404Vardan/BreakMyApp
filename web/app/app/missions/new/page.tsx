@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Check, ChevronDown, Loader2 } from "lucide-react";
-import { api, DEMO_URL } from "@/lib/api";
+import { api, DEMO_URL, type ProjectRisk } from "@/lib/api";
 import { CrashMark, SectionLabel } from "@/components/brand";
 import { ErrorBox, Masthead, PERSONAS } from "@/components/ui";
 import { byPlace, moduleHref } from "@/content/modules";
@@ -16,6 +16,8 @@ const TESTS = [
   { id: "signup", code: "D", label: "Sign-up", blurb: "Creating an account" },
 ];
 const DUMMIES = ["hacker", "impatient", "grandparent", "api"] as const;
+const LAB_IDS: Record<string, string> = { "device-lab": "device", "network-lab": "network", "accessibility-lab": "accessibility",
+  "performance-lab": "speed", "security-lab": "security" };
 
 export default function TestSetup() {
   const router = useRouter();
@@ -27,6 +29,20 @@ export default function TestSetup() {
   const [budget, setBudget] = useState({ max_pages: 30, max_actions: 400, max_seconds: 300 });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [extras, setExtras] = useState<string[]>(["promise-checker", "device-lab", "network-lab", "accessibility-lab", "performance-lab", "security-lab"]);
+  const [folder, setFolder] = useState("");
+  const [project, setProject] = useState<ProjectRisk | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const [projectError, setProjectError] = useState<string | null>(null);
+
+  async function connect() {
+    setConnecting(true); setProjectError(null); setProject(null);
+    try {
+      const p = await api.connectProject(folder.trim());
+      setProject(await api.promptRisk(p.id));
+    } catch (e) { setProjectError(e instanceof Error ? e.message : String(e)); }
+    setConnecting(false);
+  }
 
   const toggle = (p: string) => setPersonas((l) => (l.includes(p) ? l.filter((x) => x !== p) : [...l, p]));
   const ready = owner && personas.length > 0 && !!url && !busy;
@@ -35,7 +51,10 @@ export default function TestSetup() {
     setBusy(true);
     setError(null);
     try {
-      const { id } = await api.start({ target_url: url.trim(), mission_type: test, personas, owner_confirmed: owner, budget });
+      const chosen = extras.includes("promise-checker") ? [...personas, "promise"] : personas;
+      const labs = extras.filter((x) => x.endsWith("-lab")).map((x) => LAB_IDS[x]).filter(Boolean);
+      const { id } = await api.start({ target_url: url.trim(), mission_type: test, personas: chosen, owner_confirmed: owner, budget,
+        project_id: project?.id ?? null, labs });
       router.push(`/app/missions/${id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -104,8 +123,21 @@ export default function TestSetup() {
       </section>
 
       <section className="panel mt-5">
-        <SectionLabel n="04" right="coming soon">Also check</SectionLabel>
+        <SectionLabel n="04">Also check</SectionLabel>
         <div className="grid grid-cols-2 md:grid-cols-4">
+          {byPlace("test-setup").filter((m) => m.status === "live" && m.id !== "new-test").map((m) => {
+            const on = extras.includes(m.id);
+            return (
+              <button key={m.id} title={m.blurb} onClick={() => setExtras((l) => (on ? l.filter((x) => x !== m.id) : [...l, m.id]))}
+                className="flex items-start gap-2.5 border-b border-r border-line p-4 text-left transition-colors hover:bg-raise">
+                <span className={`mt-0.5 grid size-4 shrink-0 place-items-center border ${on ? "border-hz bg-hz text-black" : "border-line2"}`}>{on && <Check className="size-3" strokeWidth={3} />}</span>
+                <span className="min-w-0">
+                  <span className="block text-[13.5px]">{m.name}</span>
+                  <span className="mt-0.5 block text-[11.5px] text-dim">{m.blurb}</span>
+                </span>
+              </button>
+            );
+          })}
           {byPlace("test-setup").filter((m) => m.status !== "live").map((m) => (
             <Link key={m.id} href={moduleHref(m)} title={m.blurb}
               className="group flex items-start gap-2.5 border-b border-r border-line p-4 transition-colors hover:bg-raise">
@@ -116,6 +148,37 @@ export default function TestSetup() {
               </span>
             </Link>
           ))}
+        </div>
+      </section>
+
+      <section className="panel mt-5">
+        <SectionLabel n="05" right="optional · stays on your laptop">Which prompts are risky?</SectionLabel>
+        <div className="p-5">
+          <p className="text-[14px] text-dim">Paste your app&apos;s project folder. We read your AI coding tool&apos;s history there, test features built from vague prompts first, and show which prompt wrote each bug.</p>
+          <div className="mt-3 flex items-stretch">
+            <input className="field flex-1 py-3 font-mono text-[13px]" value={folder} onChange={(e) => setFolder(e.target.value)}
+              placeholder="C:\Users\you\projects\my-shop" aria-label="Project folder" />
+            <button className="btn border-l-0" disabled={!folder.trim() || connecting} onClick={connect}>
+              {connecting ? <Loader2 className="size-3.5 animate-spin" /> : null} Connect
+            </button>
+          </div>
+          {projectError && <div className="mt-3"><ErrorBox message={projectError} /></div>}
+          {project && (
+            <div className="mt-4 border border-line">
+              <div className="code border-b border-line px-4 py-2">
+                {project.prompts} prompts read · {project.risky.length} risky · {project.has_history ? "AI tool history found" : "no AI tool history"}{project.has_git ? " · git found" : ""}
+              </div>
+              <ul className="divide-y divide-line">
+                {project.health.filter((h) => h.unguarded).map((h) => <li key={h.topic} className="px-4 py-2 text-[14px]"><span className="text-sus">!</span> {h.line}</li>)}
+                {project.risky.slice(0, 3).map((r, i) => (
+                  <li key={i} className="px-4 py-2 text-[13px]">
+                    <span className="text-dim">&ldquo;{r.prompt.slice(0, 140)}{r.prompt.length > 140 ? "…" : ""}&rdquo;</span>
+                    <span className="code ml-2 text-faint">{r.topics.join(", ")}{r.routes.length ? ` · ${r.routes.slice(0, 3).join(" ")}` : ""}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
       </section>
 

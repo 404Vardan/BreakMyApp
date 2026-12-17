@@ -12,6 +12,8 @@ type Bundle = {
   bugs: Bug[];
   bug_details: Record<string, Bug>;
   scoreboard: Scoreboard;
+  promises?: import("./api").Promise_[];
+  labs?: import("./api").LabResult[];
 };
 type RecordedEvent = LiveEvent & { t: number };
 
@@ -22,6 +24,9 @@ const listeners = new Set<(on: boolean) => void>();
 export function isRecorded(): boolean {
   return typeof window !== "undefined" && sessionStorage.getItem(KEY) === "1";
 }
+
+export const liveSeen = () => typeof window !== "undefined" && sessionStorage.getItem("bma-live") === "1";
+export const markLive = () => { if (typeof window !== "undefined") sessionStorage.setItem("bma-live", "1"); };
 
 export function setRecorded(on: boolean) {
   if (typeof window === "undefined") return;
@@ -60,6 +65,8 @@ export async function recordedGet(path: string): Promise<unknown> {
   if (p === "/api/health") return { ok: true, recorded: true };
   if (p === `/api/missions/${id}`) return b.mission;
   if (p === `/api/missions/${id}/map`) return b.map;
+  if (p === `/api/missions/${id}/labs`) return { labs: b.labs ?? [] };
+  if (p === `/api/missions/${id}/promises`) return { available: !!b.promises, promises: b.promises ?? [] };
   if (p === "/api/bugs") {
     return b.bugs.filter((bug) => (!q.get("mission_id") || bug.mission_id === q.get("mission_id"))
       && (!q.get("status") || bug.status === q.get("status")));
