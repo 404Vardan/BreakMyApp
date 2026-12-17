@@ -292,7 +292,7 @@ npm install
 npm run dev                                       # http://localhost:3000
 ```
 
-The home page is a scroll-driven 3D landing page (a second version is at `/landing/xray`). Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
+The home page is a scroll-driven 3D night city built in Blender (`web/scripts/make_city.py`) that zooms into your app's district; a second version at `/landing/xray` decodes a website into its layers. After the story it shows the live DemoKart scoreboard, every working feature and the agent's workflow. Start a test, watch it live, open each bug and re-check fixes from the browser. The dashboard talks to the backend on port 8100.
 
 **Human vs AI duel**
 
