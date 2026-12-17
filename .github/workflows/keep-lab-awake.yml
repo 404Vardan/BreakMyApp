@@ -1,0 +1,14 @@
+name: Keep the lab awake
+
+# Render's free plan sleeps after 15 idle minutes; a light health check every 10 minutes keeps it ready.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: curl -fsS --retry 3 --retry-delay 20 -m 90 https://breakmyapp-lab.onrender.com/api/health

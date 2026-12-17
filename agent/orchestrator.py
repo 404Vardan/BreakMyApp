@@ -7,6 +7,7 @@ Reporter. The command line and the backend both drive missions through this clas
 """
 from __future__ import annotations
 
+import os
 import json
 import re
 import threading
@@ -37,6 +38,10 @@ TRIES_PER_SIGNATURE = 2  # if the first occurrence won't reproduce, try one more
 def new_mission_id() -> str:
     return f"m_{datetime.now():%Y%m%d_%H%M%S}"
 
+
+# On a small hosted server Chrome gets very little memory and /dev/shm; these flags keep it light.
+LEAN_ARGS = ["--disable-dev-shm-usage", "--disable-gpu", "--disable-extensions", "--mute-audio",
+             "--disable-background-networking", "--disable-renderer-backgrounding"] if os.getenv("BMA_HOSTED") == "1" else []
 
 class Mission:
     def __init__(self, target_url: str, mission_type: str = "full", personas: list[str] | None = None, *,
@@ -122,7 +127,7 @@ class Mission:
             return report
         try:
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(headless=not self.config.headed, slow_mo=self.config.slow_mo)
+                browser = pw.chromium.launch(headless=not self.config.headed, slow_mo=self.config.slow_mo, args=LEAN_ARGS)
                 try:
                     report.update(self._run(pw, browser))
                 finally:
@@ -349,7 +354,7 @@ def run_retest(mission_dir: Path, bug_ids: list[str] | None = None, *, emitter: 
     ctx = report["rule_context"]
     results = []
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not headed)
+        browser = pw.chromium.launch(headless=not headed, args=LEAN_ARGS)
         try:
             for bug in report["bugs"]:
                 if bug_ids and bug["id"] not in bug_ids:
